@@ -728,3 +728,22 @@
   color: var(--color-text-secondary);
   background-color: var(--color-window-subtle);
 }
+
+/* Evidence & Media Preview Styles */
+.evidence-preview-img {
+  max-inline-size: 100%;
+  max-block-size: 20rem;
+  object-fit: contain;
+  border: 1.5px solid var(--color-border-olive);
+  border-radius: var(--radius-btn);
+  background-color: var(--color-window-subtle);
+}
+
+.evidence-thumb {
+  max-inline-size: 100%;
+  max-block-size: 10rem;
+  object-fit: contain;
+  border: 1px solid var(--color-border-olive);
+  border-radius: var(--radius-btn);
+  background-color: var(--color-window-subtle);
+}

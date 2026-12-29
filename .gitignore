@@ -51,9 +51,10 @@ lerna-debug.log*
 .node_repl_history
 *.tgz
 
-# Temporary files
+# Temporary files & local binary evidence storage
 tmp/
 temp/
+storage/
 
 # IDE & editor files
 .vscode/*

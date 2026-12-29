@@ -115,6 +115,14 @@ export function RouteIcon({ routeId, className }: { routeId: RouteId; className?
           <rect x="11.5" y="3.5" width="2.5" height="11" rx="0.5" />
         </SvgFrame>
       );
+    case 'evidence':
+      return (
+        <SvgFrame className={className}>
+          <rect x="2.5" y="3.5" width="13" height="11" rx="2" />
+          <circle cx="6.5" cy="7.5" r="1.25" />
+          <path d="M3.5 13l3.25-3 2.5 2.25L12 9.25 14.5 13" />
+        </SvgFrame>
+      );
     case 'settings':
       return (
         <SvgFrame className={className}>

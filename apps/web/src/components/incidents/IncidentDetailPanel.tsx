@@ -14,6 +14,8 @@ import {
 } from '@battery-teardown/shared';
 import { useState } from 'react';
 
+import { LinkedEvidenceSection } from '../evidence/LinkedEvidenceSection';
+
 interface IncidentDetailPanelProps {
   incident: IncidentDetail;
   events: IncidentEvent[];
@@ -557,6 +559,9 @@ export function IncidentDetailPanel({
           </form>
         ) : null}
       </section>
+
+      {/* Linked Evidence & Media */}
+      <LinkedEvidenceSection filter={{ incidentId: incident.id }} />
 
       {/* Immutable Chronological Incident Event History */}
       {events.length > 0 ? (

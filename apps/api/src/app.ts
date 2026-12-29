@@ -23,6 +23,10 @@ import {
   type ProcedureRepository,
 } from './repositories/procedureRepository.js';
 import {
+  defaultEvidenceRepository,
+  type EvidenceRepository,
+} from './repositories/evidenceRepository.js';
+import {
   defaultIncidentRepository,
   type IncidentRepository,
 } from './repositories/incidentRepository.js';
@@ -34,10 +38,12 @@ import { createAdminRouter } from './routes/admin.js';
 import { createAnalyticsRouter } from './routes/analytics.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createBatteriesRouter } from './routes/batteries.js';
+import { createEvidenceRouter } from './routes/evidence.js';
 import { healthRouter } from './routes/health.js';
 import { createIncidentsRouter } from './routes/incidents.js';
 import { createProceduresRouter } from './routes/procedures.js';
 import { createSessionsRouter } from './routes/sessions.js';
+import { defaultEvidenceStorage, type EvidenceStorage } from './storage/evidenceStorage.js';
 
 export interface CreateAppOptions {
   batteryRepository?: BatteryRepository;
@@ -47,6 +53,9 @@ export interface CreateAppOptions {
   sessionRepository?: SessionRepository;
   incidentRepository?: IncidentRepository;
   analyticsRepository?: AnalyticsRepository;
+  evidenceRepository?: EvidenceRepository;
+  evidenceStorage?: EvidenceStorage;
+  maxEvidenceUploadBytes?: number;
   now?: () => Date;
   sessionTtlMs?: number;
   authSecret?: string;
@@ -61,6 +70,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const sessionRepository = options.sessionRepository ?? defaultSessionRepository;
   const incidentRepository = options.incidentRepository ?? defaultIncidentRepository;
   const analyticsRepository = options.analyticsRepository ?? defaultAnalyticsRepository;
+  const evidenceRepository = options.evidenceRepository ?? defaultEvidenceRepository;
+  const evidenceStorage = options.evidenceStorage ?? defaultEvidenceStorage;
 
   app.disable('x-powered-by');
   app.use(
@@ -119,6 +130,16 @@ export function createApp(options: CreateAppOptions = {}): Express {
     '/api/analytics',
     createAnalyticsRouter({
       analyticsRepository,
+      now: options.now,
+    }),
+  );
+  app.use(
+    '/api/evidence',
+    createEvidenceRouter({
+      evidenceRepository,
+      evidenceStorage,
+      auditRepository,
+      maxUploadBytes: options.maxEvidenceUploadBytes,
       now: options.now,
     }),
   );

@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext';
 import { getRouteById, resolveRouteFromHash, type RouteId } from './navigation/routes';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { BatteryCataloguePage } from './pages/BatteryCataloguePage';
+import { EvidencePage } from './pages/EvidencePage';
 import { IncidentsPage } from './pages/IncidentsPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { ProceduresPage } from './pages/ProceduresPage';
@@ -58,6 +59,8 @@ function WorkspaceApp() {
         <IncidentsPage onNavigate={navigate} />
       ) : activeRoute === 'analytics' ? (
         <AnalyticsPage onNavigate={navigate} />
+      ) : activeRoute === 'evidence' ? (
+        <EvidencePage onNavigate={navigate} />
       ) : activeRoute === 'settings' ? (
         <SettingsPage />
       ) : (

@@ -5,6 +5,7 @@ export type RouteId =
   | 'teardown-sessions'
   | 'incidents'
   | 'analytics'
+  | 'evidence'
   | 'settings';
 
 export interface NavRoute {
@@ -85,8 +86,19 @@ export const NAV_ROUTES: readonly NavRoute[] = [
     emptyStatusLabel: 'No data',
   },
   {
-    id: 'settings',
+    id: 'evidence',
     index: '07',
+    label: 'Evidence',
+    summary:
+      'Hash-verified photos, inspection documents, and reference files linked relationally to battery packs, procedures, sessions, and incidents.',
+    emptyTitle: 'No evidence files available',
+    emptyDescription:
+      'Authorized uploads, SHA-256 verification records, and linked documentation will appear here once uploaded.',
+    emptyStatusLabel: 'No evidence',
+  },
+  {
+    id: 'settings',
+    index: '08',
     label: 'Settings',
     summary: 'Workspace preferences, unit conventions, and system configuration parameters.',
     emptyTitle: 'No configurable workspace settings yet',

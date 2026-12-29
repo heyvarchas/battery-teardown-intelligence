@@ -16,6 +16,8 @@ import {
 } from '@battery-teardown/shared';
 import { useState } from 'react';
 
+import { LinkedEvidenceSection } from '../evidence/LinkedEvidenceSection';
+
 interface SessionDetailPanelProps {
   session: TeardownSessionDetail;
   events: SessionEvent[];
@@ -672,6 +674,9 @@ export function SessionDetailPanel({
           </form>
         ) : null}
       </section>
+
+      {/* Linked Evidence & Media */}
+      <LinkedEvidenceSection filter={{ teardownSessionId: session.id }} />
 
       {/* Immutable Lifecycle History */}
       {events.length > 0 ? (

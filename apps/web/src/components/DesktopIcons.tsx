@@ -6,7 +6,7 @@ interface DesktopIconsProps {
   onSelect: (routeId: RouteId) => void;
 }
 
-const LEFT_ROUTES: readonly RouteId[] = ['overview', 'battery-catalogue', 'procedures'];
+const LEFT_ROUTES: readonly RouteId[] = ['overview', 'battery-catalogue', 'procedures', 'evidence'];
 const RIGHT_ROUTES: readonly RouteId[] = [
   'teardown-sessions',
   'incidents',
@@ -325,6 +325,37 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             fill="#B62AD9"
             stroke="#111827"
             strokeWidth="1.4"
+          />
+        </svg>
+      );
+    case 'evidence':
+      return (
+        <svg
+          className="desktop-icon-glyph"
+          width="32"
+          height="32"
+          viewBox="0 0 32 32"
+          fill="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <rect
+            x="4"
+            y="6"
+            width="24"
+            height="20"
+            rx="3"
+            fill="#FDFDF8"
+            stroke="#111827"
+            strokeWidth="1.75"
+          />
+          <circle cx="11" cy="12" r="2.5" fill="#FEF08A" stroke="#111827" strokeWidth="1.4" />
+          <path
+            d="M6.5 23L13 16.5L17.5 20.5L21 17L25.5 23H6.5Z"
+            fill="#D3DAC6"
+            stroke="#111827"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
           />
         </svg>
       );

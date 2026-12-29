@@ -1,6 +1,8 @@
 import type { BatteryPack } from '@battery-teardown/shared';
 import { useState } from 'react';
 
+import { LinkedEvidenceSection } from '../evidence/LinkedEvidenceSection';
+
 interface BatteryDetailPanelProps {
   battery: BatteryPack;
   canWrite: boolean;
@@ -137,6 +139,8 @@ export function BatteryDetailPanel({
         <h3 className="type-label">Source / reference</h3>
         <p className="type-small">{battery.sourceReference ?? 'Not specified'}</p>
       </div>
+
+      <LinkedEvidenceSection filter={{ batteryPackId: battery.id }} />
 
       {canWrite ? (
         <div className="catalogue-detail-actions">

@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const rootEnvPath = path.resolve(currentDir, '../../../../.env');
+const repoRoot = path.resolve(currentDir, '../../../..');
+const rootEnvPath = path.resolve(repoRoot, '.env');
 
 if (fs.existsSync(rootEnvPath) && typeof process.loadEnvFile === 'function') {
   process.loadEnvFile(rootEnvPath);
@@ -50,6 +51,16 @@ function resolveAuthSecret(): string {
 }
 
 const sessionTtlHours = parsePositiveNumber(process.env.SESSION_TTL_HOURS, 24, 'SESSION_TTL_HOURS');
+const evidenceMaxFileSizeBytes = Math.round(
+  parsePositiveNumber(
+    process.env.EVIDENCE_MAX_FILE_SIZE_BYTES,
+    10 * 1024 * 1024,
+    'EVIDENCE_MAX_FILE_SIZE_BYTES',
+  ),
+);
+const evidenceStorageDir = process.env.EVIDENCE_STORAGE_DIR?.trim()
+  ? path.resolve(repoRoot, process.env.EVIDENCE_STORAGE_DIR.trim())
+  : path.resolve(repoRoot, 'storage/evidence');
 
 export const env = {
   nodeEnv,
@@ -60,4 +71,6 @@ export const env = {
   authSecret: resolveAuthSecret(),
   sessionCookieName: process.env.SESSION_COOKIE_NAME?.trim() || 'bti_session',
   sessionTtlMs: Math.round(sessionTtlHours * 60 * 60 * 1000),
+  evidenceStorageDir,
+  evidenceMaxFileSizeBytes,
 } as const;
