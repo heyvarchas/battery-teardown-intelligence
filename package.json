@@ -1,0 +1,39 @@
+{
+  "name": "battery-teardown-intelligence",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Monorepo for the Battery Teardown Intelligence Platform",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @battery-teardown/shared && concurrently --kill-others-on-fail -n shared,api,web -c cyan,green,blue \"npm run dev -w @battery-teardown/shared\" \"npm run dev -w @battery-teardown/api\" \"npm run dev -w @battery-teardown/web\"",
+    "dev:api": "npm run build -w @battery-teardown/shared && npm run dev -w @battery-teardown/api",
+    "dev:web": "npm run build -w @battery-teardown/shared && npm run dev -w @battery-teardown/web",
+    "build": "npm run build -w @battery-teardown/shared && npm run build -w @battery-teardown/api && npm run build -w @battery-teardown/web",
+    "typecheck": "npm run build -w @battery-teardown/shared && npm run typecheck -w @battery-teardown/api && npm run typecheck -w @battery-teardown/web",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "clean": "npm run clean --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.22.0",
+    "eslint-config-prettier": "^10.1.1",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.19",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1"
+  }
+}
