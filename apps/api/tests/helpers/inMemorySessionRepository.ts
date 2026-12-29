@@ -253,6 +253,7 @@ export class InMemorySessionRepository implements SessionRepository {
     data: CreateTeardownSessionData,
     createdById: string,
     createdAt: Date,
+    onBeforeCommit?: (tx: unknown, created: TeardownSessionDetail) => Promise<void>,
   ): Promise<TeardownSessionDetail> {
     const id = crypto.randomUUID();
     const ts = createdAt.toISOString();
@@ -293,7 +294,68 @@ export class InMemorySessionRepository implements SessionRepository {
     };
 
     this.sessions.set(id, stored);
-    return this.hydrateDetail(stored);
+    const detail = this.hydrateDetail(stored);
+    if (onBeforeCommit) {
+      await onBeforeCommit(undefined, detail);
+    }
+    return detail;
+  }
+
+  async reassignOperator(params: {
+    organizationId: string;
+    sessionId: string;
+    operatorId: string;
+    actorUserId: string;
+    timestamp: Date;
+    notes?: string | null;
+    onBeforeCommit?: (
+      tx: unknown,
+      payload: {
+        session: TeardownSessionDetail;
+        previousOperatorId: string;
+        eventId: string;
+      },
+    ) => Promise<void>;
+  }): Promise<TeardownSessionDetail | null> {
+    const stored = this.sessions.get(params.sessionId);
+    if (
+      !stored ||
+      stored.organizationId !== params.organizationId ||
+      stored.status === 'COMPLETED' ||
+      stored.status === 'CANCELLED'
+    ) {
+      return null;
+    }
+
+    const previousOperatorId = stored.assignedOperatorId;
+    const operator = this.getActor(params.operatorId);
+    const ts = params.timestamp.toISOString();
+    const eventId = crypto.randomUUID();
+
+    stored.assignedOperatorId = params.operatorId;
+    stored.updatedAt = ts;
+    stored.events.push({
+      id: eventId,
+      sessionId: stored.id,
+      eventType: 'OPERATOR_REASSIGNED',
+      fromStatus: stored.status,
+      toStatus: stored.status,
+      actor: this.getActor(params.actorUserId),
+      notes: params.notes
+        ? `Reassigned operator to ${operator.displayName}: ${params.notes}`
+        : `Reassigned operator to ${operator.displayName}.`,
+      createdAt: ts,
+    });
+
+    const detail = this.hydrateDetail(stored);
+    if (params.onBeforeCommit) {
+      await params.onBeforeCommit(undefined, {
+        session: detail,
+        previousOperatorId,
+        eventId,
+      });
+    }
+    return detail;
   }
 
   async transitionStatus(params: {
@@ -307,6 +369,14 @@ export class InMemorySessionRepository implements SessionRepository {
     notes?: string | null;
     summary?: string | null;
     cancellationReason?: string | null;
+    onBeforeCommit?: (
+      tx: unknown,
+      payload: {
+        session: TeardownSessionDetail;
+        fromStatus: TeardownSessionStatus;
+        eventId: string;
+      },
+    ) => Promise<void>;
   }): Promise<TeardownSessionDetail | null> {
     const stored = this.sessions.get(params.sessionId);
     if (
@@ -343,8 +413,9 @@ export class InMemorySessionRepository implements SessionRepository {
       stored.cancellationReason = params.cancellationReason ?? null;
     }
 
+    const eventId = crypto.randomUUID();
     stored.events.push({
-      id: crypto.randomUUID(),
+      id: eventId,
       sessionId: stored.id,
       eventType: params.eventType,
       fromStatus,
@@ -354,7 +425,15 @@ export class InMemorySessionRepository implements SessionRepository {
       createdAt: ts,
     });
 
-    return this.hydrateDetail(stored);
+    const detail = this.hydrateDetail(stored);
+    if (params.onBeforeCommit) {
+      await params.onBeforeCommit(undefined, {
+        session: detail,
+        fromStatus,
+        eventId,
+      });
+    }
+    return detail;
   }
 
   async addObservation(params: {

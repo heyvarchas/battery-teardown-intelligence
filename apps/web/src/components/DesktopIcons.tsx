@@ -11,6 +11,7 @@ const RIGHT_ROUTES: readonly RouteId[] = [
   'teardown-sessions',
   'incidents',
   'analytics',
+  'activity',
   'settings',
 ];
 
@@ -357,6 +358,33 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             strokeWidth="1.5"
             strokeLinejoin="round"
           />
+        </svg>
+      );
+    case 'activity':
+      return (
+        <svg
+          className="desktop-icon-glyph"
+          width="32"
+          height="32"
+          viewBox="0 0 32 32"
+          fill="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            d="M16 5C11.58 5 8 8.58 8 13V18.5L5.5 22.5H26.5L24 18.5V13C24 8.58 20.42 5 16 5Z"
+            fill="#FEF08A"
+            stroke="#111827"
+            strokeWidth="1.75"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M13 22.5C13 24.43 14.34 26 16 26C17.66 26 19 24.43 19 22.5"
+            stroke="#111827"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          />
+          <circle cx="24" cy="9" r="3.25" fill="#B62AD9" stroke="#111827" strokeWidth="1.4" />
         </svg>
       );
     case 'settings':

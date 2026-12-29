@@ -74,6 +74,7 @@ export interface ProcedureRepository {
     versionId: string,
     submittedById: string,
     submittedAt: Date,
+    onBeforeCommit?: (tx: unknown, updated: ProcedureDetail) => Promise<void>,
   ): Promise<ProcedureDetail | null>;
   reviewVersion(params: {
     organizationId: string;
@@ -84,6 +85,7 @@ export interface ProcedureRepository {
     comments: string;
     verifiedContentHash: string;
     reviewedAt: Date;
+    onBeforeCommit?: (tx: unknown, updated: ProcedureDetail) => Promise<void>;
   }): Promise<ProcedureDetail | null>;
   archiveProcedure(
     organizationId: string,
@@ -531,8 +533,9 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     versionId: string,
     submittedById: string,
     submittedAt: Date,
+    onBeforeCommit?: (tx: unknown, updated: ProcedureDetail) => Promise<void>,
   ): Promise<ProcedureDetail | null> {
-    const updated = await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
       const existing = await tx.procedureVersion.findFirst({
         where: { id: versionId, procedureId, organizationId },
         select: { id: true },
@@ -553,13 +556,17 @@ export class PrismaProcedureRepository implements ProcedureRepository {
         data: { updatedAt: submittedAt },
       });
 
-      return tx.procedure.findUnique({
+      const row = await tx.procedure.findUnique({
         where: { id_organizationId: { id: procedureId, organizationId } },
         include: procedureDetailInclude,
       });
+      if (!row) return null;
+      const mapped = mapProcedureDetail(row);
+      if (onBeforeCommit) {
+        await onBeforeCommit(tx, mapped);
+      }
+      return mapped;
     });
-
-    return updated ? mapProcedureDetail(updated) : null;
   }
 
   async reviewVersion(params: {
@@ -571,8 +578,9 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     comments: string;
     verifiedContentHash: string;
     reviewedAt: Date;
+    onBeforeCommit?: (tx: unknown, updated: ProcedureDetail) => Promise<void>;
   }): Promise<ProcedureDetail | null> {
-    const updated = await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
       const existing = await tx.procedureVersion.findFirst({
         where: {
           id: params.versionId,
@@ -638,15 +646,19 @@ export class PrismaProcedureRepository implements ProcedureRepository {
         data: { updatedAt: params.reviewedAt },
       });
 
-      return tx.procedure.findUnique({
+      const row = await tx.procedure.findUnique({
         where: {
           id_organizationId: { id: params.procedureId, organizationId: params.organizationId },
         },
         include: procedureDetailInclude,
       });
+      if (!row) return null;
+      const mapped = mapProcedureDetail(row);
+      if (params.onBeforeCommit) {
+        await params.onBeforeCommit(tx, mapped);
+      }
+      return mapped;
     });
-
-    return updated ? mapProcedureDetail(updated) : null;
   }
 
   async archiveProcedure(

@@ -768,3 +768,33 @@
 .org-suspend-row .form-input {
   flex: 1 1 14rem;
 }
+
+/* Activity Center & Notifications */
+.notif-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.notif-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.notif-card.is-unread {
+  border-color: var(--color-purple);
+  background-color: var(--color-window-bg);
+}
+
+.notif-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px dashed var(--color-border-olive);
+}

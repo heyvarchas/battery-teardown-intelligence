@@ -27,6 +27,10 @@ import {
   type IncidentRepository,
 } from './repositories/incidentRepository.js';
 import {
+  defaultNotificationRepository,
+  type NotificationRepository,
+} from './repositories/notificationRepository.js';
+import {
   defaultOrganizationRepository,
   type OrganizationRepository,
 } from './repositories/organizationRepository.js';
@@ -45,10 +49,12 @@ import { createBatteriesRouter } from './routes/batteries.js';
 import { createEvidenceRouter } from './routes/evidence.js';
 import { healthRouter } from './routes/health.js';
 import { createIncidentsRouter } from './routes/incidents.js';
+import { createNotificationsRouter } from './routes/notifications.js';
 import { createOrganizationsRouter } from './routes/organizations.js';
 import { createPlatformRouter } from './routes/platform.js';
 import { createProceduresRouter } from './routes/procedures.js';
 import { createSessionsRouter } from './routes/sessions.js';
+import { NotificationService } from './services/notificationService.js';
 import { defaultEvidenceStorage, type EvidenceStorage } from './storage/evidenceStorage.js';
 
 export interface CreateAppOptions {
@@ -61,6 +67,8 @@ export interface CreateAppOptions {
   incidentRepository?: IncidentRepository;
   analyticsRepository?: AnalyticsRepository;
   evidenceRepository?: EvidenceRepository;
+  notificationRepository?: NotificationRepository;
+  notificationService?: NotificationService;
   evidenceStorage?: EvidenceStorage;
   maxEvidenceUploadBytes?: number;
   now?: () => Date;
@@ -79,6 +87,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const incidentRepository = options.incidentRepository ?? defaultIncidentRepository;
   const analyticsRepository = options.analyticsRepository ?? defaultAnalyticsRepository;
   const evidenceRepository = options.evidenceRepository ?? defaultEvidenceRepository;
+  const notificationRepository = options.notificationRepository ?? defaultNotificationRepository;
+  const notificationService =
+    options.notificationService ?? new NotificationService(notificationRepository);
   const evidenceStorage = options.evidenceStorage ?? defaultEvidenceStorage;
 
   app.disable('x-powered-by');
@@ -115,6 +126,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       authRepository,
       organizationRepository,
       auditRepository,
+      notificationService,
       now: options.now,
       authSecret: options.authSecret,
     }),
@@ -134,6 +146,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createProceduresRouter({
       procedureRepository,
       auditRepository,
+      notificationService,
       now: options.now,
     }),
   );
@@ -142,6 +155,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createSessionsRouter({
       sessionRepository,
       auditRepository,
+      notificationService,
       now: options.now,
     }),
   );
@@ -149,6 +163,18 @@ export function createApp(options: CreateAppOptions = {}): Express {
     '/api/incidents',
     createIncidentsRouter({
       incidentRepository,
+      auditRepository,
+      notificationService,
+      now: options.now,
+    }),
+  );
+  app.use(
+    '/api/notifications',
+    createNotificationsRouter({
+      notificationRepository,
+      incidentRepository,
+      procedureRepository,
+      sessionRepository,
       auditRepository,
       now: options.now,
     }),

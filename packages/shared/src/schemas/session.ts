@@ -193,6 +193,13 @@ export const cancelSessionSchema = z
   })
   .strict();
 
+export const reassignSessionOperatorSchema = z
+  .object({
+    operatorId: z.string().uuid('Assigned operator must be a valid user ID.'),
+    notes: optionalNullableTrimmed(1000, 'Reassignment notes'),
+  })
+  .strict();
+
 export const createSessionObservationSchema = z
   .object({
     observationType: sessionObservationTypeSchema,

@@ -5,6 +5,7 @@ import {
   createTeardownSessionSchema,
   hasPermission,
   listSessionsQuerySchema,
+  reassignSessionOperatorSchema,
   sessionHistoryResponseSchema,
   sessionIdParamSchema,
   sessionObservationSchema,
@@ -22,10 +23,12 @@ import { AppError } from '../middleware/errorHandler.js';
 import { verifyApprovedVersionIntegrity } from '../procedures/integrity.js';
 import type { AuditRepository } from '../repositories/authRepository.js';
 import type { SessionRepository } from '../repositories/sessionRepository.js';
+import type { NotificationService } from '../services/notificationService.js';
 
 export interface SessionsRouterOptions {
   sessionRepository: SessionRepository;
   auditRepository: AuditRepository;
+  notificationService?: NotificationService;
   now?: () => Date;
 }
 
@@ -51,7 +54,7 @@ function assertSessionAccess(user: PublicUser, session: TeardownSessionDetail): 
 
 export function createSessionsRouter(options: SessionsRouterOptions): Router {
   const router = Router();
-  const { sessionRepository, auditRepository } = options;
+  const { sessionRepository, auditRepository, notificationService } = options;
   const getNow = options.now ?? (() => new Date());
 
   router.get('/operators', requireAuth, requirePermission('sessions:manage'), async (req, res) => {
@@ -160,7 +163,26 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       );
     }
 
-    const created = await sessionRepository.create(orgId, data, actor.id, getNow());
+    const createdAt = getNow();
+    const created = await sessionRepository.create(
+      orgId,
+      data,
+      actor.id,
+      createdAt,
+      notificationService
+        ? async (tx, session) => {
+            await notificationService.notifySessionAssigned({
+              organizationId: orgId,
+              session,
+              actorUserId: actor.id,
+              isReassignment: false,
+              eventId: session.id,
+              timestamp: createdAt,
+              tx,
+            });
+          }
+        : undefined,
+    );
 
     await auditRepository.record({
       organizationId: orgId,
@@ -216,6 +238,81 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     });
     res.status(200).json(payload);
   });
+
+  router.post(
+    '/:id/reassign',
+    requireAuth,
+    requirePermission('sessions:manage'),
+    async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
+      const { id } = sessionIdParamSchema.parse(req.params);
+      const body = reassignSessionOperatorSchema.parse(req.body);
+      const actor = req.auth!.user;
+
+      const session = await sessionRepository.findById(orgId, id);
+      if (!session) {
+        throw new AppError(404, 'NOT_FOUND', `Teardown session "${id}" was not found.`);
+      }
+
+      if (session.status === 'COMPLETED' || session.status === 'CANCELLED') {
+        throw new AppError(
+          409,
+          'INVALID_STATE_TRANSITION',
+          `Cannot reassign operator while session is ${session.status}.`,
+        );
+      }
+
+      const operatorEligible = await sessionRepository.isEligibleOperator(orgId, body.operatorId);
+      if (!operatorEligible) {
+        throw new AppError(
+          400,
+          'INVALID_OPERATOR',
+          'Assigned operator must be an active member of this organization authorized to execute teardown sessions.',
+        );
+      }
+
+      const timestamp = getNow();
+      const updated = await sessionRepository.reassignOperator({
+        organizationId: orgId,
+        sessionId: id,
+        operatorId: body.operatorId,
+        actorUserId: actor.id,
+        timestamp,
+        notes: body.notes ?? null,
+        onBeforeCommit: notificationService
+          ? async (tx, payload) => {
+              await notificationService.notifySessionAssigned({
+                organizationId: orgId,
+                session: payload.session,
+                actorUserId: actor.id,
+                isReassignment: true,
+                eventId: payload.eventId,
+                timestamp,
+                tx,
+              });
+            }
+          : undefined,
+      });
+
+      if (!updated) {
+        throw new AppError(409, 'INVALID_STATE_TRANSITION', 'Unable to reassign operator.');
+      }
+
+      await auditRepository.record({
+        organizationId: orgId,
+        actorUserId: actor.id,
+        action: 'session.reassigned',
+        resourceType: 'teardown_session',
+        resourceId: id,
+        metadata: {
+          previousOperatorId: session.assignedOperator.id,
+          assignedOperatorId: body.operatorId,
+        },
+      });
+
+      res.status(200).json(teardownSessionDetailSchema.parse(updated));
+    },
+  );
 
   router.post('/:id/start', requireActiveOrganization, async (req, res) => {
     const orgId = req.auth!.activeOrganizationId!;
@@ -279,6 +376,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       );
     }
 
+    const startedAt = getNow();
     const updated = await sessionRepository.transitionStatus({
       organizationId: orgId,
       sessionId: id,
@@ -286,8 +384,22 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       toStatus: 'IN_PROGRESS',
       eventType: 'STARTED',
       actorUserId: actor.id,
-      timestamp: getNow(),
+      timestamp: startedAt,
       notes: body.notes ?? null,
+      onBeforeCommit: notificationService
+        ? async (tx, payload) => {
+            await notificationService.notifySessionStatusChanged({
+              organizationId: orgId,
+              session: payload.session,
+              fromStatus: payload.fromStatus,
+              toStatus: 'IN_PROGRESS',
+              actorUserId: actor.id,
+              eventId: payload.eventId,
+              timestamp: startedAt,
+              tx,
+            });
+          }
+        : undefined,
     });
 
     if (!updated) {
@@ -327,6 +439,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       );
     }
 
+    const pausedAt = getNow();
     const updated = await sessionRepository.transitionStatus({
       organizationId: orgId,
       sessionId: id,
@@ -334,8 +447,22 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       toStatus: 'PAUSED',
       eventType: 'PAUSED',
       actorUserId: actor.id,
-      timestamp: getNow(),
+      timestamp: pausedAt,
       notes: body.notes ?? null,
+      onBeforeCommit: notificationService
+        ? async (tx, payload) => {
+            await notificationService.notifySessionStatusChanged({
+              organizationId: orgId,
+              session: payload.session,
+              fromStatus: payload.fromStatus,
+              toStatus: 'PAUSED',
+              actorUserId: actor.id,
+              eventId: payload.eventId,
+              timestamp: pausedAt,
+              tx,
+            });
+          }
+        : undefined,
     });
 
     if (!updated) {
@@ -374,6 +501,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       );
     }
 
+    const resumedAt = getNow();
     const updated = await sessionRepository.transitionStatus({
       organizationId: orgId,
       sessionId: id,
@@ -381,8 +509,22 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       toStatus: 'IN_PROGRESS',
       eventType: 'RESUMED',
       actorUserId: actor.id,
-      timestamp: getNow(),
+      timestamp: resumedAt,
       notes: body.notes ?? null,
+      onBeforeCommit: notificationService
+        ? async (tx, payload) => {
+            await notificationService.notifySessionStatusChanged({
+              organizationId: orgId,
+              session: payload.session,
+              fromStatus: payload.fromStatus,
+              toStatus: 'IN_PROGRESS',
+              actorUserId: actor.id,
+              eventId: payload.eventId,
+              timestamp: resumedAt,
+              tx,
+            });
+          }
+        : undefined,
     });
 
     if (!updated) {
@@ -421,6 +563,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       );
     }
 
+    const completedAt = getNow();
     const updated = await sessionRepository.transitionStatus({
       organizationId: orgId,
       sessionId: id,
@@ -428,8 +571,22 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       toStatus: 'COMPLETED',
       eventType: 'COMPLETED',
       actorUserId: actor.id,
-      timestamp: getNow(),
+      timestamp: completedAt,
       summary: body.summary,
+      onBeforeCommit: notificationService
+        ? async (tx, payload) => {
+            await notificationService.notifySessionStatusChanged({
+              organizationId: orgId,
+              session: payload.session,
+              fromStatus: payload.fromStatus,
+              toStatus: 'COMPLETED',
+              actorUserId: actor.id,
+              eventId: payload.eventId,
+              timestamp: completedAt,
+              tx,
+            });
+          }
+        : undefined,
     });
 
     if (!updated) {
@@ -474,6 +631,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
         );
       }
 
+      const cancelledAt = getNow();
       const updated = await sessionRepository.transitionStatus({
         organizationId: orgId,
         sessionId: id,
@@ -481,8 +639,22 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
         toStatus: 'CANCELLED',
         eventType: 'CANCELLED',
         actorUserId: actor.id,
-        timestamp: getNow(),
+        timestamp: cancelledAt,
         cancellationReason: body.reason,
+        onBeforeCommit: notificationService
+          ? async (tx, payload) => {
+              await notificationService.notifySessionStatusChanged({
+                organizationId: orgId,
+                session: payload.session,
+                fromStatus: payload.fromStatus,
+                toStatus: 'CANCELLED',
+                actorUserId: actor.id,
+                eventId: payload.eventId,
+                timestamp: cancelledAt,
+                tx,
+              });
+            }
+          : undefined,
       });
 
       if (!updated) {

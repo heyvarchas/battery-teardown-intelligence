@@ -14,6 +14,7 @@ const SECTION_ACCENTS: Record<RouteId, 'green' | 'aqua'> = {
   incidents: 'aqua',
   analytics: 'aqua',
   evidence: 'aqua',
+  activity: 'aqua',
   settings: 'green',
 };
 

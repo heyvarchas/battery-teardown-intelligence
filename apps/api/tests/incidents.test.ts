@@ -17,6 +17,7 @@ import type {
 
 import { createApp } from '../src/app.js';
 import { InMemoryIncidentRepository } from './helpers/inMemoryIncidentRepository.js';
+import { InMemoryNotificationRepository } from './helpers/inMemoryNotificationRepository.js';
 import { InMemoryProcedureRepository } from './helpers/inMemoryProcedureRepository.js';
 import { InMemorySessionRepository } from './helpers/inMemorySessionRepository.js';
 import {
@@ -43,6 +44,7 @@ describe('Incident Management Lifecycle, Observation Escalation, Duplicate Preve
     batteryRepository,
     sessionRepository,
   );
+  const notificationRepository = new InMemoryNotificationRepository(authRepository);
 
   const app = createApp({
     batteryRepository,
@@ -52,6 +54,7 @@ describe('Incident Management Lifecycle, Observation Escalation, Duplicate Preve
     procedureRepository,
     sessionRepository,
     incidentRepository,
+    notificationRepository,
     authSecret: 'test-incidents-secret-at-least-32-characters-long',
   });
 

@@ -80,6 +80,7 @@ export interface OrganizationRepository {
     expiresAt: Date;
     invitedById: string;
     now: Date;
+    onBeforeCommit?: (tx: unknown, invitation: OrganizationInvitation) => Promise<void>;
   }): Promise<OrganizationInvitation>;
   listInvitations(organizationId: string, now: Date): Promise<OrganizationInvitation[]>;
   findInvitationByTokenHash(tokenHash: string): Promise<StoredInvitationRecord | null>;
@@ -445,24 +446,31 @@ export class PrismaOrganizationRepository implements OrganizationRepository {
     expiresAt: Date;
     invitedById: string;
     now: Date;
+    onBeforeCommit?: (tx: unknown, invitation: OrganizationInvitation) => Promise<void>;
   }): Promise<OrganizationInvitation> {
-    const row = await prisma.organizationInvitation.create({
-      data: {
-        organizationId: params.organizationId,
-        email: params.email,
-        roles: params.roles as PrismaRole[],
-        tokenHash: params.tokenHash,
-        expiresAt: params.expiresAt,
-        invitedById: params.invitedById,
-        createdAt: params.now,
-      },
-      include: {
-        organization: { select: { name: true } },
-        invitedBy: { select: actorSelect },
-      },
-    });
+    return prisma.$transaction(async (tx) => {
+      const row = await tx.organizationInvitation.create({
+        data: {
+          organizationId: params.organizationId,
+          email: params.email,
+          roles: params.roles as PrismaRole[],
+          tokenHash: params.tokenHash,
+          expiresAt: params.expiresAt,
+          invitedById: params.invitedById,
+          createdAt: params.now,
+        },
+        include: {
+          organization: { select: { name: true } },
+          invitedBy: { select: actorSelect },
+        },
+      });
 
-    return mapInvitation(row, params.now);
+      const mapped = mapInvitation(row, params.now);
+      if (params.onBeforeCommit) {
+        await params.onBeforeCommit(tx, mapped);
+      }
+      return mapped;
+    });
   }
 
   async listInvitations(organizationId: string, now: Date): Promise<OrganizationInvitation[]> {

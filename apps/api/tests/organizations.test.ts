@@ -32,6 +32,7 @@ import { LocalEvidenceStorage } from '../src/storage/evidenceStorage.js';
 import { InMemoryAnalyticsRepository } from './helpers/inMemoryAnalyticsRepository.js';
 import { InMemoryEvidenceRepository } from './helpers/inMemoryEvidenceRepository.js';
 import { InMemoryIncidentRepository } from './helpers/inMemoryIncidentRepository.js';
+import { InMemoryNotificationRepository } from './helpers/inMemoryNotificationRepository.js';
 import { InMemoryProcedureRepository } from './helpers/inMemoryProcedureRepository.js';
 import { InMemorySessionRepository } from './helpers/inMemorySessionRepository.js';
 import {
@@ -101,6 +102,7 @@ describe('Organization & Workspace Management: Multi-Tenancy, Org-Scoped RBAC, I
     sessionRepository,
     incidentRepository,
   );
+  const notificationRepository = new InMemoryNotificationRepository(authRepository);
 
   let clockMs = Date.UTC(2026, 6, 15, 9, 0, 0);
   let tempStorageDir = '';
@@ -143,6 +145,7 @@ describe('Organization & Workspace Management: Multi-Tenancy, Org-Scoped RBAC, I
       incidentRepository,
       analyticsRepository,
       evidenceRepository,
+      notificationRepository,
       evidenceStorage: storage,
       now: () => new Date(clockMs),
       sessionTtlMs: 30 * 24 * 60 * 60 * 1000,

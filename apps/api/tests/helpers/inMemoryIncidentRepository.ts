@@ -348,6 +348,14 @@ export class InMemoryIncidentRepository implements IncidentRepository {
     actorUserId: string;
     timestamp: Date;
     notes?: string | null;
+    onBeforeCommit?: (
+      tx: unknown,
+      payload: {
+        incident: IncidentDetail;
+        previousInvestigatorId: string | null;
+        eventId: string;
+      },
+    ) => Promise<void>;
   }): Promise<IncidentDetail | null> {
     const stored = this.incidents.get(params.incidentId);
     if (
@@ -363,11 +371,12 @@ export class InMemoryIncidentRepository implements IncidentRepository {
     const previousId = stored.assignedInvestigatorId;
     const isReassign = Boolean(previousId);
     const ts = params.timestamp.toISOString();
+    const eventId = crypto.randomUUID();
 
     stored.assignedInvestigatorId = params.investigatorId;
     stored.updatedAt = ts;
     stored.events.push({
-      id: crypto.randomUUID(),
+      id: eventId,
       incidentId: stored.id,
       eventType: isReassign ? 'INVESTIGATOR_REASSIGNED' : 'INVESTIGATOR_ASSIGNED',
       fromStatus: stored.status,
@@ -383,7 +392,15 @@ export class InMemoryIncidentRepository implements IncidentRepository {
       createdAt: ts,
     });
 
-    return this.hydrateDetail(stored);
+    const detail = this.hydrateDetail(stored);
+    if (params.onBeforeCommit) {
+      await params.onBeforeCommit(undefined, {
+        incident: detail,
+        previousInvestigatorId: previousId,
+        eventId,
+      });
+    }
+    return detail;
   }
 
   async transitionStatus(params: {

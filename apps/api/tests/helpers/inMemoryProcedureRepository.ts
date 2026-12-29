@@ -323,6 +323,7 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
     versionId: string,
     submittedById: string,
     submittedAt: Date,
+    onBeforeCommit?: (tx: unknown, updated: ProcedureDetail) => Promise<void>,
   ): Promise<ProcedureDetail | null> {
     if (!this.isInOrg(procedureId, organizationId)) return null;
     const proc = this.procedures.get(procedureId);
@@ -335,7 +336,11 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
     version.submittedBy = this.getActor(submittedById);
     version.updatedAt = submittedAt.toISOString();
     proc.updatedAt = submittedAt.toISOString();
-    return this.cloneDetail(proc);
+    const cloned = this.cloneDetail(proc);
+    if (onBeforeCommit) {
+      await onBeforeCommit(undefined, cloned);
+    }
+    return cloned;
   }
 
   async reviewVersion(params: {
@@ -347,6 +352,7 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
     comments: string;
     verifiedContentHash: string;
     reviewedAt: Date;
+    onBeforeCommit?: (tx: unknown, updated: ProcedureDetail) => Promise<void>;
   }): Promise<ProcedureDetail | null> {
     if (!this.isInOrg(params.procedureId, params.organizationId)) return null;
     const proc = this.procedures.get(params.procedureId);
@@ -384,7 +390,11 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
 
     version.updatedAt = ts;
     proc.updatedAt = ts;
-    return this.cloneDetail(proc);
+    const cloned = this.cloneDetail(proc);
+    if (params.onBeforeCommit) {
+      await params.onBeforeCommit(undefined, cloned);
+    }
+    return cloned;
   }
 
   async archiveProcedure(

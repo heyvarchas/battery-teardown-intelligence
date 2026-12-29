@@ -21,6 +21,7 @@ import type {
 import { createApp } from '../src/app.js';
 import { InMemoryAnalyticsRepository } from './helpers/inMemoryAnalyticsRepository.js';
 import { InMemoryIncidentRepository } from './helpers/inMemoryIncidentRepository.js';
+import { InMemoryNotificationRepository } from './helpers/inMemoryNotificationRepository.js';
 import { InMemoryProcedureRepository } from './helpers/inMemoryProcedureRepository.js';
 import { InMemorySessionRepository } from './helpers/inMemorySessionRepository.js';
 import {
@@ -54,6 +55,7 @@ describe('Operational Analytics & Intelligence: Calculations, Filters, DEMO Isol
     sessionRepository,
     incidentRepository,
   );
+  const notificationRepository = new InMemoryNotificationRepository(authRepository);
 
   let clockMs = Date.UTC(2026, 5, 10, 8, 0, 0); // 2026-06-10T08:00:00Z
 
@@ -66,6 +68,7 @@ describe('Operational Analytics & Intelligence: Calculations, Filters, DEMO Isol
     sessionRepository,
     incidentRepository,
     analyticsRepository,
+    notificationRepository,
     now: () => new Date(clockMs),
     sessionTtlMs: 7 * 24 * 60 * 60 * 1000,
     authSecret: 'test-analytics-secret-at-least-32-characters-long',

@@ -6,6 +6,7 @@ export type RouteId =
   | 'incidents'
   | 'analytics'
   | 'evidence'
+  | 'activity'
   | 'settings';
 
 export interface NavRoute {
@@ -97,8 +98,19 @@ export const NAV_ROUTES: readonly NavRoute[] = [
     emptyStatusLabel: 'No evidence',
   },
   {
-    id: 'settings',
+    id: 'activity',
     index: '08',
+    label: 'Activity',
+    summary:
+      'Organization-scoped notifications for incident assignments, procedure reviews, teardown session updates, and workspace invitations.',
+    emptyTitle: 'No notifications yet',
+    emptyDescription:
+      'In-app notifications for assignments, procedure reviews, session status changes, and invitations will appear here.',
+    emptyStatusLabel: 'All caught up',
+  },
+  {
+    id: 'settings',
+    index: '09',
     label: 'Settings',
     summary: 'Workspace preferences, unit conventions, and system configuration parameters.',
     emptyTitle: 'No configurable workspace settings yet',

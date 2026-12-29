@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { AppShell } from './components/AppShell';
 import { AuthProvider } from './context/AuthContext';
+import { NotificationProvider } from './context/NotificationContext';
 import { useAuth } from './context/useAuth';
 import { getRouteById, resolveRouteFromHash, type RouteId } from './navigation/routes';
+import { ActivityCenterPage } from './pages/ActivityCenterPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { BatteryCataloguePage } from './pages/BatteryCataloguePage';
 import { EvidencePage } from './pages/EvidencePage';
@@ -65,6 +67,8 @@ function WorkspaceApp() {
           <AnalyticsPage onNavigate={navigate} />
         ) : activeRoute === 'evidence' ? (
           <EvidencePage onNavigate={navigate} />
+        ) : activeRoute === 'activity' ? (
+          <ActivityCenterPage onNavigate={navigate} />
         ) : activeRoute === 'settings' ? (
           <SettingsPage />
         ) : (
@@ -78,7 +82,9 @@ function WorkspaceApp() {
 export function App() {
   return (
     <AuthProvider>
-      <WorkspaceApp />
+      <NotificationProvider>
+        <WorkspaceApp />
+      </NotificationProvider>
     </AuthProvider>
   );
 }

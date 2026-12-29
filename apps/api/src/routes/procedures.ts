@@ -24,16 +24,18 @@ import {
 } from '../procedures/integrity.js';
 import type { AuditRepository } from '../repositories/authRepository.js';
 import type { ProcedureRepository } from '../repositories/procedureRepository.js';
+import type { NotificationService } from '../services/notificationService.js';
 
 export interface ProceduresRouterOptions {
   procedureRepository: ProcedureRepository;
   auditRepository: AuditRepository;
+  notificationService?: NotificationService;
   now?: () => Date;
 }
 
 export function createProceduresRouter(options: ProceduresRouterOptions): Router {
   const router = Router();
-  const { procedureRepository, auditRepository } = options;
+  const { procedureRepository, auditRepository, notificationService } = options;
   const getNow = options.now ?? (() => new Date());
 
   // =========================================================================
@@ -464,12 +466,28 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
         );
       }
 
+      const submittedAt = getNow();
       const updated = await procedureRepository.submitVersion(
         orgId,
         id,
         versionId,
         actorId,
-        getNow(),
+        submittedAt,
+        notificationService
+          ? async (tx, updatedProc) => {
+              const submittedVersion = updatedProc.versions.find((v) => v.id === versionId);
+              if (submittedVersion) {
+                await notificationService.notifyProcedureSubmitted({
+                  organizationId: orgId,
+                  procedure: updatedProc,
+                  version: submittedVersion,
+                  actorUserId: actorId,
+                  timestamp: submittedAt,
+                  tx,
+                });
+              }
+            }
+          : undefined,
       );
       if (!updated) {
         throw new AppError(404, 'NOT_FOUND', `Procedure version "${versionId}" was not found.`);
@@ -562,6 +580,7 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
         );
       }
 
+      const reviewedAt = getNow();
       const updated = await procedureRepository.reviewVersion({
         organizationId: orgId,
         procedureId: id,
@@ -570,7 +589,23 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
         decision: reviewInput.decision,
         comments: reviewInput.comments,
         verifiedContentHash: version.contentHash,
-        reviewedAt: getNow(),
+        reviewedAt,
+        onBeforeCommit: notificationService
+          ? async (tx, updatedProc) => {
+              const reviewedVersion = updatedProc.versions.find((v) => v.id === versionId);
+              if (reviewedVersion) {
+                await notificationService.notifyProcedureReviewed({
+                  organizationId: orgId,
+                  procedure: updatedProc,
+                  version: reviewedVersion,
+                  decision: reviewInput.decision,
+                  actorUserId: actor.id,
+                  timestamp: reviewedAt,
+                  tx,
+                });
+              }
+            }
+          : undefined,
       });
       if (!updated) {
         throw new AppError(404, 'NOT_FOUND', `Procedure version "${versionId}" was not found.`);

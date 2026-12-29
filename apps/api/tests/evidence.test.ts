@@ -22,6 +22,7 @@ import { createApp } from '../src/app.js';
 import { InvalidStorageKeyError, LocalEvidenceStorage } from '../src/storage/evidenceStorage.js';
 import { InMemoryEvidenceRepository } from './helpers/inMemoryEvidenceRepository.js';
 import { InMemoryIncidentRepository } from './helpers/inMemoryIncidentRepository.js';
+import { InMemoryNotificationRepository } from './helpers/inMemoryNotificationRepository.js';
 import { InMemoryProcedureRepository } from './helpers/inMemoryProcedureRepository.js';
 import { InMemorySessionRepository } from './helpers/inMemorySessionRepository.js';
 import {
@@ -96,6 +97,7 @@ describe('Evidence & Media Management: Streaming Storage, Signature Checks, Isol
     sessionRepository,
     incidentRepository,
   );
+  const notificationRepository = new InMemoryNotificationRepository(authRepository);
 
   let tempStorageDir = '';
   let storage!: LocalEvidenceStorage;
@@ -131,6 +133,7 @@ describe('Evidence & Media Management: Streaming Storage, Signature Checks, Isol
       sessionRepository,
       incidentRepository,
       evidenceRepository,
+      notificationRepository,
       evidenceStorage: storage,
       maxEvidenceUploadBytes: 2048,
       authSecret: 'test-evidence-secret-at-least-32-characters-long',

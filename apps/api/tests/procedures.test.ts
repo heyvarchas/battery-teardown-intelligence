@@ -11,6 +11,7 @@ import type {
 } from '@battery-teardown/shared';
 
 import { createApp } from '../src/app.js';
+import { InMemoryNotificationRepository } from './helpers/inMemoryNotificationRepository.js';
 import { InMemoryProcedureRepository } from './helpers/inMemoryProcedureRepository.js';
 import {
   extractSessionCookie,
@@ -43,6 +44,7 @@ describe('Procedure Management Lifecycle, RBAC, Immutability & Integrity', () =>
   const auditRepository = new InMemoryAuditRepository(authRepository);
   const batteryRepository = new InMemoryBatteryRepository();
   const procedureRepository = new InMemoryProcedureRepository(authRepository, batteryRepository);
+  const notificationRepository = new InMemoryNotificationRepository(authRepository);
 
   const app = createApp({
     batteryRepository,
@@ -50,6 +52,7 @@ describe('Procedure Management Lifecycle, RBAC, Immutability & Integrity', () =>
     organizationRepository,
     auditRepository,
     procedureRepository,
+    notificationRepository,
     authSecret: 'test-procedures-secret-at-least-32-characters-long',
   });
 

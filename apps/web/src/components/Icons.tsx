@@ -61,6 +61,15 @@ export function ArrowRightIcon({ className }: IconProps) {
   );
 }
 
+export function BellIcon({ className }: IconProps) {
+  return (
+    <SvgFrame className={className}>
+      <path d="M13.5 12.25H4.5c.85-1 1.25-2.1 1.25-3.75a3.25 3.25 0 0 1 6.5 0c0 1.65.4 2.75 1.25 3.75Z" />
+      <path d="M7.5 14.5a1.5 1.5 0 0 0 3 0" />
+    </SvgFrame>
+  );
+}
+
 export function RouteIcon({ routeId, className }: { routeId: RouteId; className?: string }) {
   switch (routeId) {
     case 'overview':
@@ -123,6 +132,8 @@ export function RouteIcon({ routeId, className }: { routeId: RouteId; className?
           <path d="M3.5 13l3.25-3 2.5 2.25L12 9.25 14.5 13" />
         </SvgFrame>
       );
+    case 'activity':
+      return <BellIcon className={className} />;
     case 'settings':
       return (
         <SvgFrame className={className}>

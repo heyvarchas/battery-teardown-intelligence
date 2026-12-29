@@ -26,10 +26,12 @@ import { requireActiveOrganization, requireAuth, requirePermission } from '../mi
 import { AppError } from '../middleware/errorHandler.js';
 import type { AuditRepository } from '../repositories/authRepository.js';
 import type { IncidentRepository } from '../repositories/incidentRepository.js';
+import type { NotificationService } from '../services/notificationService.js';
 
 export interface IncidentsRouterOptions {
   incidentRepository: IncidentRepository;
   auditRepository: AuditRepository;
+  notificationService?: NotificationService;
   now?: () => Date;
 }
 
@@ -81,7 +83,7 @@ function assertSafetyAuthorityForClosure(user: PublicUser, incident: IncidentDet
 
 export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
   const router = Router();
-  const { incidentRepository, auditRepository } = options;
+  const { incidentRepository, auditRepository, notificationService } = options;
   const getNow = options.now ?? (() => new Date());
 
   router.get(
@@ -466,13 +468,27 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
         );
       }
 
+      const timestamp = getNow();
       const updated = await incidentRepository.assignInvestigator({
         organizationId: orgId,
         incidentId: id,
         investigatorId: body.investigatorId,
         actorUserId: actor.id,
-        timestamp: getNow(),
+        timestamp,
         notes: body.notes ?? null,
+        onBeforeCommit: notificationService
+          ? async (tx, payload) => {
+              await notificationService.notifyIncidentAssigned({
+                organizationId: orgId,
+                incident: payload.incident,
+                previousInvestigatorId: payload.previousInvestigatorId,
+                actorUserId: actor.id,
+                eventId: payload.eventId,
+                timestamp,
+                tx,
+              });
+            }
+          : undefined,
       });
 
       if (!updated) {

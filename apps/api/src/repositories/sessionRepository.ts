@@ -54,7 +54,24 @@ export interface SessionRepository {
     data: CreateTeardownSessionData,
     createdById: string,
     createdAt: Date,
+    onBeforeCommit?: (tx: unknown, created: TeardownSessionDetail) => Promise<void>,
   ): Promise<TeardownSessionDetail>;
+  reassignOperator(params: {
+    organizationId: string;
+    sessionId: string;
+    operatorId: string;
+    actorUserId: string;
+    timestamp: Date;
+    notes?: string | null;
+    onBeforeCommit?: (
+      tx: unknown,
+      payload: {
+        session: TeardownSessionDetail;
+        previousOperatorId: string;
+        eventId: string;
+      },
+    ) => Promise<void>;
+  }): Promise<TeardownSessionDetail | null>;
   transitionStatus(params: {
     organizationId: string;
     sessionId: string;
@@ -66,6 +83,14 @@ export interface SessionRepository {
     notes?: string | null;
     summary?: string | null;
     cancellationReason?: string | null;
+    onBeforeCommit?: (
+      tx: unknown,
+      payload: {
+        session: TeardownSessionDetail;
+        fromStatus: TeardownSessionStatus;
+        eventId: string;
+      },
+    ) => Promise<void>;
   }): Promise<TeardownSessionDetail | null>;
   addObservation(params: {
     organizationId: string;
@@ -381,8 +406,9 @@ export class PrismaSessionRepository implements SessionRepository {
     data: CreateTeardownSessionData,
     createdById: string,
     createdAt: Date,
+    onBeforeCommit?: (tx: unknown, created: TeardownSessionDetail) => Promise<void>,
   ): Promise<TeardownSessionDetail> {
-    const created = await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
       const session = await tx.teardownSession.create({
         data: {
           organizationId,
@@ -408,10 +434,90 @@ export class PrismaSessionRepository implements SessionRepository {
         },
         include: sessionDetailInclude,
       });
-      return session;
+      const mapped = mapSessionDetail(session);
+      if (onBeforeCommit) {
+        await onBeforeCommit(tx, mapped);
+      }
+      return mapped;
     });
+  }
 
-    return mapSessionDetail(created);
+  async reassignOperator(params: {
+    organizationId: string;
+    sessionId: string;
+    operatorId: string;
+    actorUserId: string;
+    timestamp: Date;
+    notes?: string | null;
+    onBeforeCommit?: (
+      tx: unknown,
+      payload: {
+        session: TeardownSessionDetail;
+        previousOperatorId: string;
+        eventId: string;
+      },
+    ) => Promise<void>;
+  }): Promise<TeardownSessionDetail | null> {
+    return prisma.$transaction(async (tx) => {
+      const existing = await tx.teardownSession.findFirst({
+        where: { id: params.sessionId, organizationId: params.organizationId },
+        select: { id: true, status: true, assignedOperatorId: true },
+      });
+      if (!existing || existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
+        return null;
+      }
+
+      const operator = await tx.user.findUnique({
+        where: { id: params.operatorId },
+        select: actorSelect,
+      });
+      if (!operator) {
+        return null;
+      }
+
+      await tx.teardownSession.update({
+        where: {
+          id_organizationId: { id: params.sessionId, organizationId: params.organizationId },
+        },
+        data: {
+          assignedOperatorId: params.operatorId,
+          updatedAt: params.timestamp,
+        },
+      });
+
+      const event = await tx.sessionEvent.create({
+        data: {
+          organizationId: params.organizationId,
+          sessionId: params.sessionId,
+          eventType: 'OPERATOR_REASSIGNED',
+          fromStatus: existing.status,
+          toStatus: existing.status,
+          actorUserId: params.actorUserId,
+          notes: params.notes
+            ? `Reassigned operator to ${operator.displayName}: ${params.notes}`
+            : `Reassigned operator to ${operator.displayName}.`,
+          createdAt: params.timestamp,
+        },
+        select: { id: true },
+      });
+
+      const row = await tx.teardownSession.findUnique({
+        where: {
+          id_organizationId: { id: params.sessionId, organizationId: params.organizationId },
+        },
+        include: sessionDetailInclude,
+      });
+      if (!row) return null;
+      const mapped = mapSessionDetail(row);
+      if (params.onBeforeCommit) {
+        await params.onBeforeCommit(tx, {
+          session: mapped,
+          previousOperatorId: existing.assignedOperatorId,
+          eventId: event.id,
+        });
+      }
+      return mapped;
+    });
   }
 
   async transitionStatus(params: {
@@ -425,8 +531,16 @@ export class PrismaSessionRepository implements SessionRepository {
     notes?: string | null;
     summary?: string | null;
     cancellationReason?: string | null;
+    onBeforeCommit?: (
+      tx: unknown,
+      payload: {
+        session: TeardownSessionDetail;
+        fromStatus: TeardownSessionStatus;
+        eventId: string;
+      },
+    ) => Promise<void>;
   }): Promise<TeardownSessionDetail | null> {
-    const updated = await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
       const existing = await tx.teardownSession.findFirst({
         where: { id: params.sessionId, organizationId: params.organizationId },
         select: { id: true, status: true },
@@ -472,7 +586,7 @@ export class PrismaSessionRepository implements SessionRepository {
         data: updateData,
       });
 
-      await tx.sessionEvent.create({
+      const event = await tx.sessionEvent.create({
         data: {
           organizationId: params.organizationId,
           sessionId: params.sessionId,
@@ -483,17 +597,26 @@ export class PrismaSessionRepository implements SessionRepository {
           notes: params.notes ?? params.cancellationReason ?? params.summary ?? null,
           createdAt: params.timestamp,
         },
+        select: { id: true },
       });
 
-      return tx.teardownSession.findUnique({
+      const row = await tx.teardownSession.findUnique({
         where: {
           id_organizationId: { id: params.sessionId, organizationId: params.organizationId },
         },
         include: sessionDetailInclude,
       });
+      if (!row) return null;
+      const mapped = mapSessionDetail(row);
+      if (params.onBeforeCommit) {
+        await params.onBeforeCommit(tx, {
+          session: mapped,
+          fromStatus: existing.status as TeardownSessionStatus,
+          eventId: event.id,
+        });
+      }
+      return mapped;
     });
-
-    return updated ? mapSessionDetail(updated) : null;
   }
 
   async addObservation(params: {

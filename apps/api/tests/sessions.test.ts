@@ -14,6 +14,7 @@ import type {
 } from '@battery-teardown/shared';
 
 import { createApp } from '../src/app.js';
+import { InMemoryNotificationRepository } from './helpers/inMemoryNotificationRepository.js';
 import { InMemoryProcedureRepository } from './helpers/inMemoryProcedureRepository.js';
 import { InMemorySessionRepository } from './helpers/inMemorySessionRepository.js';
 import {
@@ -62,6 +63,7 @@ describe('Teardown Session Management Lifecycle, RBAC, Procedure Pinning & Appen
     batteryRepository,
     procedureRepository,
   );
+  const notificationRepository = new InMemoryNotificationRepository(authRepository);
 
   const app = createApp({
     batteryRepository,
@@ -70,6 +72,7 @@ describe('Teardown Session Management Lifecycle, RBAC, Procedure Pinning & Appen
     auditRepository,
     procedureRepository,
     sessionRepository,
+    notificationRepository,
     authSecret: 'test-sessions-secret-at-least-32-characters-long',
   });
 

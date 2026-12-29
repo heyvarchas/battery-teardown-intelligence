@@ -10,6 +10,7 @@ import { DesktopIcons } from './DesktopIcons';
 import { DesktopWindow, type WindowOffset } from './DesktopWindow';
 import { AccountIcon, ArrowRightIcon, CloseIcon, MenuIcon } from './Icons';
 import { NavList } from './NavList';
+import { NotificationBellMenu } from './notifications/NotificationBellMenu';
 
 interface AppShellProps {
   activeRoute: RouteId;
@@ -189,6 +190,16 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
                 <line x1="2" y1="6.5" x2="14" y2="6.5" stroke="currentColor" strokeWidth="1.4" />
               </svg>
             </button>
+
+            {user ? (
+              <NotificationBellMenu
+                onNavigate={handleSelectRoute}
+                onBeforeOpen={() => {
+                  setIsAccountOpen(false);
+                  setIsOrgMenuOpen(false);
+                }}
+              />
+            ) : null}
 
             {user ? (
               <div ref={orgContainerRef} className="account-menu-anchor">

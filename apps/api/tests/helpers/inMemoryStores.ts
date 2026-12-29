@@ -598,6 +598,7 @@ export class InMemoryOrganizationRepository implements OrganizationRepository {
     expiresAt: Date;
     invitedById: string;
     now: Date;
+    onBeforeCommit?: (tx: unknown, invitation: OrganizationInvitation) => Promise<void>;
   }): Promise<OrganizationInvitation> {
     const inv: StoredInvitation = {
       id: crypto.randomUUID(),
@@ -612,7 +613,11 @@ export class InMemoryOrganizationRepository implements OrganizationRepository {
       createdAt: params.now,
     };
     this.authRepo.invitations.set(inv.id, inv);
-    return this.toInvitation(inv, params.now);
+    const mapped = this.toInvitation(inv, params.now);
+    if (params.onBeforeCommit) {
+      await params.onBeforeCommit(undefined, mapped);
+    }
+    return mapped;
   }
 
   async listInvitations(organizationId: string, now: Date): Promise<OrganizationInvitation[]> {

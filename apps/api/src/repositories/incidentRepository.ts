@@ -94,6 +94,14 @@ export interface IncidentRepository {
     actorUserId: string;
     timestamp: Date;
     notes?: string | null;
+    onBeforeCommit?: (
+      tx: unknown,
+      payload: {
+        incident: IncidentDetail;
+        previousInvestigatorId: string | null;
+        eventId: string;
+      },
+    ) => Promise<void>;
   }): Promise<IncidentDetail | null>;
   transitionStatus(params: {
     organizationId: string;
@@ -490,8 +498,16 @@ export class PrismaIncidentRepository implements IncidentRepository {
     actorUserId: string;
     timestamp: Date;
     notes?: string | null;
+    onBeforeCommit?: (
+      tx: unknown,
+      payload: {
+        incident: IncidentDetail;
+        previousInvestigatorId: string | null;
+        eventId: string;
+      },
+    ) => Promise<void>;
   }): Promise<IncidentDetail | null> {
-    const updated = await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
       const existing = await tx.incident.findFirst({
         where: { id: params.incidentId, organizationId: params.organizationId },
         select: {
@@ -524,7 +540,7 @@ export class PrismaIncidentRepository implements IncidentRepository {
         },
       });
 
-      await tx.incidentEvent.create({
+      const event = await tx.incidentEvent.create({
         data: {
           organizationId: params.organizationId,
           incidentId: params.incidentId,
@@ -541,17 +557,26 @@ export class PrismaIncidentRepository implements IncidentRepository {
           actorUserId: params.actorUserId,
           createdAt: params.timestamp,
         },
+        select: { id: true },
       });
 
-      return tx.incident.findUnique({
+      const row = await tx.incident.findUnique({
         where: {
           id_organizationId: { id: params.incidentId, organizationId: params.organizationId },
         },
         include: incidentDetailInclude,
       });
+      if (!row) return null;
+      const mapped = mapIncidentDetail(row);
+      if (params.onBeforeCommit) {
+        await params.onBeforeCommit(tx, {
+          incident: mapped,
+          previousInvestigatorId: existing.assignedInvestigatorId,
+          eventId: event.id,
+        });
+      }
+      return mapped;
     });
-
-    return updated ? mapIncidentDetail(updated) : null;
   }
 
   async transitionStatus(params: {

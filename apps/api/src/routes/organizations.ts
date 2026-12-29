@@ -28,18 +28,20 @@ import {
   type AuthRepository,
 } from '../repositories/authRepository.js';
 import type { OrganizationRepository } from '../repositories/organizationRepository.js';
+import type { NotificationService } from '../services/notificationService.js';
 
 export interface OrganizationsRouterOptions {
   authRepository: AuthRepository;
   organizationRepository: OrganizationRepository;
   auditRepository: AuditRepository;
+  notificationService?: NotificationService;
   now?: () => Date;
   authSecret?: string;
 }
 
 export function createOrganizationsRouter(options: OrganizationsRouterOptions): Router {
   const router = Router();
-  const { authRepository, organizationRepository, auditRepository } = options;
+  const { authRepository, organizationRepository, auditRepository, notificationService } = options;
   const getNow = options.now ?? (() => new Date());
   const authSecret = options.authSecret ?? env.authSecret;
 
@@ -438,6 +440,19 @@ export function createOrganizationsRouter(options: OrganizationsRouterOptions): 
       expiresAt,
       invitedById: actor.id,
       now,
+      onBeforeCommit: notificationService
+        ? async (tx, createdInv) => {
+            await notificationService.notifyOrganizationInvitationReceived({
+              organizationId: orgId,
+              organizationName: createdInv.organizationName,
+              invitationId: createdInv.id,
+              inviteeEmail: createdInv.email,
+              actorUserId: actor.id,
+              timestamp: now,
+              tx,
+            });
+          }
+        : undefined,
     });
 
     await auditRepository.record({
