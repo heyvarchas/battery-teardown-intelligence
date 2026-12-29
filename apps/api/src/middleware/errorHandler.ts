@@ -1,5 +1,7 @@
 import type { ApiErrorDetail, ApiErrorResponse } from '@battery-teardown/shared';
+import { Prisma } from '@prisma/client';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { ZodError } from 'zod';
 
 import { env } from '../config/env.js';
 
@@ -31,6 +33,13 @@ function isMalformedJsonError(err: unknown): err is HttpSyntaxError {
   );
 }
 
+function formatZodDetails(error: ZodError): ApiErrorDetail[] {
+  return error.issues.map((issue) => ({
+    ...(issue.path.length > 0 ? { field: issue.path.join('.') } : {}),
+    message: issue.message,
+  }));
+}
+
 export const notFoundHandler: RequestHandler = (req, _res, next) => {
   next(new AppError(404, 'NOT_FOUND', `Route not found: ${req.method} ${req.originalUrl}`));
 };
@@ -51,10 +60,37 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     code = err.code;
     message = err.message;
     details = err.details;
+  } else if (err instanceof ZodError) {
+    statusCode = 400;
+    code = 'VALIDATION_ERROR';
+    message = 'Request validation failed.';
+    details = formatZodDetails(err);
   } else if (isMalformedJsonError(err)) {
     statusCode = 400;
     code = 'INVALID_JSON';
     message = 'Request body contains malformed JSON.';
+  } else if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2025') {
+      statusCode = 404;
+      code = 'NOT_FOUND';
+      message = 'The requested record was not found.';
+    } else if (err.code === 'P2002') {
+      statusCode = 409;
+      code = 'CONFLICT';
+      message = 'A conflicting record already exists.';
+    } else {
+      statusCode = 500;
+      code = 'DATABASE_ERROR';
+      message = 'A database error occurred while processing the request.';
+    }
+  } else if (
+    err instanceof Prisma.PrismaClientInitializationError ||
+    err instanceof Prisma.PrismaClientRustPanicError
+  ) {
+    statusCode = 503;
+    code = 'DATABASE_UNAVAILABLE';
+    message =
+      'Database service is unavailable. Verify PostgreSQL is running and DATABASE_URL is configured.';
   } else if (err instanceof Error && env.nodeEnv !== 'production') {
     message = err.message;
   }

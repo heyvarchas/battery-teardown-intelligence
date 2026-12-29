@@ -1,5 +1,7 @@
+import { ROLE_LABELS } from '@battery-teardown/shared';
 import { useEffect, useRef, useState } from 'react';
 
+import { useAuth } from '../context/useAuth';
 import { getRouteById, type RouteId } from '../navigation/routes';
 import { BrandLogo } from './BrandLogo';
 import { DesktopBackdrop } from './DesktopBackdrop';
@@ -19,6 +21,7 @@ const ACCOUNT_PANEL_ID = 'workspace-account-panel';
 const DESKTOP_BREAKPOINT_QUERY = '(min-width: 64rem)';
 
 export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
+  const { user, logout } = useAuth();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [windowState, setWindowState] = useState<'open' | 'minimised' | 'closed'>('open');
@@ -158,13 +161,13 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
                 ref={accountButtonRef}
                 type="button"
                 className="btn-3d btn-3d--primary btn-3d--sm"
-                aria-label="Account"
+                aria-label={user ? `Account: ${user.displayName}` : 'Sign in'}
                 aria-expanded={isAccountOpen}
                 aria-controls={ACCOUNT_PANEL_ID}
                 onClick={() => setIsAccountOpen((open) => !open)}
               >
                 <AccountIcon className="os-btn-icon" />
-                <span className="account-button-label">Account</span>
+                <span className="account-button-label">{user ? user.displayName : 'Sign in'}</span>
               </button>
 
               {isAccountOpen ? (
@@ -174,25 +177,64 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
                   aria-label="Account status"
                   className="account-popover stack-3"
                 >
-                  <div className="stack-2">
-                    <span className="badge-pill">Local workspace</span>
-                    <p className="type-heading-sm">Workspace access</p>
-                    <p className="type-small">
-                      Authentication is not configured yet. Manage workspace preferences in
-                      Settings.
-                    </p>
-                  </div>
-                  <a
-                    href="#/settings"
-                    className="btn-3d btn-3d--secondary"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      handleSelectRoute('settings');
-                    }}
-                  >
-                    <span>Open Settings</span>
-                    <ArrowRightIcon />
-                  </a>
+                  {user ? (
+                    <>
+                      <div className="stack-2">
+                        <p className="type-heading-sm">{user.displayName}</p>
+                        <p className="type-small">{user.email}</p>
+                        <div className="catalogue-badge-row">
+                          {user.roles.map((role) => (
+                            <span key={role} className="role-badge">
+                              {ROLE_LABELS[role]}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <a
+                        href="#/settings"
+                        className="btn-3d btn-3d--secondary"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          handleSelectRoute('settings');
+                        }}
+                      >
+                        <span>Manage account &amp; roles</span>
+                        <ArrowRightIcon />
+                      </a>
+                      <button
+                        type="button"
+                        className="btn-3d btn-3d--secondary"
+                        onClick={() => {
+                          setIsAccountOpen(false);
+                          void logout();
+                        }}
+                      >
+                        Sign out
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="stack-2">
+                        <span className="badge-pill">Signed out</span>
+                        <p className="type-heading-sm">Workspace access</p>
+                        <p className="type-small">
+                          Sign in or register an account to access the Battery Catalogue and
+                          role-based workflows.
+                        </p>
+                      </div>
+                      <a
+                        href="#/settings"
+                        className="btn-3d btn-3d--primary"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          handleSelectRoute('settings');
+                        }}
+                      >
+                        <span>Sign in / Register</span>
+                        <ArrowRightIcon />
+                      </a>
+                    </>
+                  )}
                 </div>
               ) : null}
             </div>
@@ -252,8 +294,12 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
         </div>
 
         <div className="mobile-drawer-footer stack-2">
-          <p className="type-label">Local workspace</p>
-          <p className="type-small">Authentication is not configured yet.</p>
+          <p className="type-label">{user ? user.displayName : 'Not signed in'}</p>
+          <p className="type-small">
+            {user
+              ? user.roles.map((r) => ROLE_LABELS[r]).join(', ')
+              : 'Open Settings to sign in or register.'}
+          </p>
         </div>
       </dialog>
 

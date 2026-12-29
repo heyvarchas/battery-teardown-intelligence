@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import { prisma } from './db/prisma.js';
 
 const app = createApp();
 
@@ -24,13 +25,20 @@ function shutdown(signal: string, exitCode = 0): void {
   forceExitTimer.unref();
 
   server.close((err) => {
-    clearTimeout(forceExitTimer);
-    if (err) {
-      console.error('[api] Error while closing HTTP server:', err);
-      process.exit(1);
-    }
-    console.log('[api] HTTP server closed.');
-    process.exit(exitCode);
+    void prisma
+      .$disconnect()
+      .catch((disconnectErr) => {
+        console.error('[api] Error disconnecting Prisma client:', disconnectErr);
+      })
+      .finally(() => {
+        clearTimeout(forceExitTimer);
+        if (err) {
+          console.error('[api] Error while closing HTTP server:', err);
+          process.exit(1);
+        }
+        console.log('[api] HTTP server closed.');
+        process.exit(exitCode);
+      });
   });
 }
 

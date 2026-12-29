@@ -1,8 +1,10 @@
+import { ROLE_LABELS } from '@battery-teardown/shared';
 import { useState } from 'react';
 
 import { BrandLogo } from '../components/BrandLogo';
 import { ArrowRightIcon, RouteIcon } from '../components/Icons';
 import { Mascot } from '../components/Mascot';
+import { useAuth } from '../context/useAuth';
 import { getRouteById, NAV_ROUTES, type RouteId } from '../navigation/routes';
 
 interface OverviewPageProps {
@@ -19,6 +21,7 @@ const OVERVIEW_TABS: readonly { id: OverviewTabId; label: string }[] = [
 
 export function OverviewPage({ onNavigate }: OverviewPageProps) {
   const [activeTab, setActiveTab] = useState<OverviewTabId>('operational');
+  const { user } = useAuth();
   const overviewRoute = getRouteById('overview');
   const workspaceModules = NAV_ROUTES.filter((route) => route.id !== 'overview');
 
@@ -82,14 +85,21 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
               <span className="setup-status-note">Done</span>
             </li>
             <li className="setup-check-item">
-              <span className="setup-checkbox" aria-hidden="true" />
-              <span>Connect data sources</span>
-              <span className="setup-status-note">Pending</span>
+              <span className="setup-checkbox setup-checkbox--done" aria-hidden="true">
+                ✓
+              </span>
+              <span>Battery catalogue API &amp; database</span>
+              <span className="setup-status-note">Ready</span>
             </li>
             <li className="setup-check-item">
-              <span className="setup-checkbox" aria-hidden="true" />
-              <span>Configure workspace access</span>
-              <span className="setup-status-note">Pending</span>
+              <span
+                className={`setup-checkbox${user ? ' setup-checkbox--done' : ''}`}
+                aria-hidden="true"
+              >
+                {user ? '✓' : ''}
+              </span>
+              <span>Workspace authentication &amp; RBAC</span>
+              <span className="setup-status-note">{user ? 'Signed in' : 'Sign in'}</span>
             </li>
           </ul>
 
@@ -202,7 +212,11 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                   </div>
                   <div className="detail-row">
                     <dt className="detail-term">Authentication</dt>
-                    <dd className="detail-value">Pending</dd>
+                    <dd className="detail-value">
+                      {user
+                        ? `${user.displayName} (${user.roles.map((r) => ROLE_LABELS[r]).join(', ')})`
+                        : 'Signed out'}
+                    </dd>
                   </div>
                 </dl>
               </div>

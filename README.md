@@ -56,11 +56,18 @@ The Battery Teardown Intelligence Platform centralizes structured teardown recor
    ```bash
    npm install
    ```
-3. (Optional) Create a local environment file from the template:
+3. Create a local environment file from the template and set your local PostgreSQL password:
    ```bash
    cp .env.example .env
    ```
-   Defaults match local development (`PORT=3000`, `CORS_ORIGIN=http://localhost:5173`). Never commit `.env` or real secrets.
+   Defaults match local development (`PORT=3000`, `CORS_ORIGIN=http://localhost:5173`). Never commit `.env` or real credentials.
+4. Start PostgreSQL locally via Docker Compose, generate Prisma Client, apply migrations, and optionally seed synthetic `DEMO` battery records:
+   ```bash
+   docker compose up -d
+   npm run db:generate
+   npm run db:migrate
+   npm run db:seed
+   ```
 
 ### Running in Development
 

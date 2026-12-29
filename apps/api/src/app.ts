@@ -2,17 +2,67 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 
 import { env } from './config/env.js';
+import { createAttachAuthMiddleware } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import {
+  defaultAuditRepository,
+  defaultAuthRepository,
+  type AuditRepository,
+  type AuthRepository,
+} from './repositories/authRepository.js';
+import {
+  defaultBatteryRepository,
+  type BatteryRepository,
+} from './repositories/batteryRepository.js';
+import { createAdminRouter } from './routes/admin.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createBatteriesRouter } from './routes/batteries.js';
 import { healthRouter } from './routes/health.js';
 
-export function createApp(): Express {
+export interface CreateAppOptions {
+  batteryRepository?: BatteryRepository;
+  authRepository?: AuthRepository;
+  auditRepository?: AuditRepository;
+  now?: () => Date;
+  sessionTtlMs?: number;
+  authSecret?: string;
+}
+
+export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
+  const batteryRepository = options.batteryRepository ?? defaultBatteryRepository;
+  const authRepository = options.authRepository ?? defaultAuthRepository;
+  const auditRepository = options.auditRepository ?? defaultAuditRepository;
 
   app.disable('x-powered-by');
-  app.use(cors({ origin: env.corsOrigin }));
+  app.use(
+    cors({
+      origin: env.corsOrigin,
+      credentials: true,
+    }),
+  );
   app.use(express.json({ limit: '1mb' }));
 
+  app.use(
+    createAttachAuthMiddleware(authRepository, {
+      now: options.now,
+      authSecret: options.authSecret,
+    }),
+  );
+
   app.use('/api/health', healthRouter);
+  app.use(
+    '/api/auth',
+    createAuthRouter({
+      authRepository,
+      auditRepository,
+      now: options.now,
+      sessionTtlMs: options.sessionTtlMs,
+      authSecret: options.authSecret,
+    }),
+  );
+  app.use('/api/admin', createAdminRouter({ authRepository, auditRepository }));
+  app.use('/api/batteries', createBatteriesRouter(batteryRepository, auditRepository));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

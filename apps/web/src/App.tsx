@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { AppShell } from './components/AppShell';
+import { AuthProvider } from './context/AuthContext';
 import { getRouteById, resolveRouteFromHash, type RouteId } from './navigation/routes';
+import { BatteryCataloguePage } from './pages/BatteryCataloguePage';
 import { OverviewPage } from './pages/OverviewPage';
 import { SectionPlaceholderPage } from './pages/SectionPlaceholderPage';
+import { SettingsPage } from './pages/SettingsPage';
 
-export function App() {
+function WorkspaceApp() {
   const [activeRoute, setActiveRoute] = useState<RouteId>(() =>
     resolveRouteFromHash(window.location.hash),
   );
@@ -41,9 +44,21 @@ export function App() {
     <AppShell activeRoute={activeRoute} onNavigate={navigate}>
       {activeRoute === 'overview' ? (
         <OverviewPage onNavigate={navigate} />
+      ) : activeRoute === 'battery-catalogue' ? (
+        <BatteryCataloguePage onNavigate={navigate} />
+      ) : activeRoute === 'settings' ? (
+        <SettingsPage />
       ) : (
         <SectionPlaceholderPage route={currentRoute} />
       )}
     </AppShell>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <WorkspaceApp />
+    </AuthProvider>
   );
 }
