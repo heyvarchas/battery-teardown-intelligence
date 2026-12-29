@@ -13,6 +13,16 @@ if (fs.existsSync(rootEnvPath) && typeof process.loadEnvFile === 'function') {
 
 const prisma = new PrismaClient();
 
+export const DEFAULT_DEMO_ORGANIZATION = {
+  id: '00000000-0000-4000-8000-000000000001',
+  name: 'DEMO — Default Workspace',
+  slug: 'demo-workspace',
+  description:
+    'Initial synthetic demonstration workspace created for single-organization migration and local development.',
+  status: 'ACTIVE' as const,
+  isDemo: true,
+};
+
 /**
  * Synthetic demonstration battery pack records.
  * Clearly identified as DEMO data; never represents real OEM specifications.
@@ -20,6 +30,7 @@ const prisma = new PrismaClient();
 const DEMO_BATTERY_PACKS = [
   {
     id: '11111111-1111-4111-8111-111111111101',
+    organizationId: DEFAULT_DEMO_ORGANIZATION.id,
     manufacturer: 'DEMO — Meridian Mobility',
     modelName: 'DEMO Pack-A (Synthetic Example)',
     chemistry: 'LFP (DEMO)',
@@ -33,6 +44,7 @@ const DEMO_BATTERY_PACKS = [
   },
   {
     id: '11111111-1111-4111-8111-111111111102',
+    organizationId: DEFAULT_DEMO_ORGANIZATION.id,
     manufacturer: 'DEMO — Northstar Cells',
     modelName: 'DEMO Pack-B (Synthetic Example)',
     chemistry: 'NMC (DEMO)',
@@ -46,6 +58,7 @@ const DEMO_BATTERY_PACKS = [
   },
   {
     id: '11111111-1111-4111-8111-111111111103',
+    organizationId: DEFAULT_DEMO_ORGANIZATION.id,
     manufacturer: 'DEMO — Solaris Industrial',
     modelName: 'DEMO Pack-C (Partial Spec Example)',
     chemistry: null,
@@ -60,6 +73,16 @@ const DEMO_BATTERY_PACKS = [
 ] as const;
 
 async function main() {
+  await prisma.organization.upsert({
+    where: { id: DEFAULT_DEMO_ORGANIZATION.id },
+    update: {
+      name: DEFAULT_DEMO_ORGANIZATION.name,
+      description: DEFAULT_DEMO_ORGANIZATION.description,
+      isDemo: DEFAULT_DEMO_ORGANIZATION.isDemo,
+    },
+    create: DEFAULT_DEMO_ORGANIZATION,
+  });
+
   for (const pack of DEMO_BATTERY_PACKS) {
     await prisma.batteryPack.upsert({
       where: { id: pack.id },
@@ -78,7 +101,9 @@ async function main() {
     });
   }
 
-  console.log(`[seed] Upserted ${DEMO_BATTERY_PACKS.length} synthetic DEMO battery pack records.`);
+  console.log(
+    `[seed] Upserted DEMO workspace (${DEFAULT_DEMO_ORGANIZATION.slug}) and ${DEMO_BATTERY_PACKS.length} synthetic DEMO battery pack records.`,
+  );
 }
 
 main()

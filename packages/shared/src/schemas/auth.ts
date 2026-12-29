@@ -150,6 +150,7 @@ export const publicUserSchema = z.object({
   email: z.string().email(),
   displayName: z.string().min(1).max(120),
   isActive: z.boolean(),
+  isPlatformAdmin: z.boolean().default(false),
   roles: z.array(roleSchema),
   permissions: z.array(permissionSchema),
   createdAt: z.string().datetime(),
@@ -173,6 +174,7 @@ export const registerSchema = z
       .string({ required_error: 'Password is required.' })
       .min(12, 'Password must be at least 12 characters.')
       .max(128, 'Password must be at most 128 characters.'),
+    invitationToken: z.string().trim().min(16).max(256).optional(),
   })
   .strict();
 
@@ -190,9 +192,24 @@ export const loginSchema = z
   })
   .strict();
 
+export const sessionOrganizationContextSchema = z.object({
+  membershipId: z.string().uuid(),
+  organizationId: z.string().uuid(),
+  organizationName: z.string(),
+  organizationSlug: z.string(),
+  organizationStatus: z.enum(['ACTIVE', 'SUSPENDED']),
+  isDemo: z.boolean(),
+  membershipStatus: z.enum(['ACTIVE', 'INVITED', 'SUSPENDED']),
+  roles: z.array(roleSchema),
+  permissions: z.array(permissionSchema),
+  joinedAt: z.string().datetime().nullable(),
+});
+
 export const authSessionResponseSchema = z.object({
   user: publicUserSchema,
   expiresAt: z.string().datetime(),
+  activeOrganization: sessionOrganizationContextSchema.nullable().optional(),
+  memberships: z.array(sessionOrganizationContextSchema).optional(),
 });
 
 export const userIdParamSchema = z.object({
@@ -221,6 +238,7 @@ export const userListResponseSchema = z.object({
 
 export const auditLogEntrySchema = z.object({
   id: z.string().uuid(),
+  organizationId: z.string().uuid().nullable().optional(),
   actorUserId: z.string().uuid().nullable(),
   actorEmail: z.string().email().nullable(),
   actorDisplayName: z.string().nullable(),

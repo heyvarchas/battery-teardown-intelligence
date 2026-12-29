@@ -19,11 +19,12 @@ export function createBatteriesRouter(
   const router = Router();
 
   router.get('/', requireAuth, requirePermission('batteries:read'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const query = listBatteriesQuerySchema.parse({
       search: typeof req.query.search === 'string' ? req.query.search : undefined,
     });
 
-    const items = await repository.list(query.search);
+    const items = await repository.list(orgId, query.search);
     const payload = batteryListResponseSchema.parse({
       items,
       total: items.length,
@@ -33,8 +34,9 @@ export function createBatteriesRouter(
   });
 
   router.get('/:id', requireAuth, requirePermission('batteries:read'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = batteryIdParamSchema.parse(req.params);
-    const battery = await repository.findById(id);
+    const battery = await repository.findById(orgId, id);
 
     if (!battery) {
       throw new AppError(404, 'NOT_FOUND', `Battery pack "${id}" was not found.`);
@@ -44,11 +46,13 @@ export function createBatteriesRouter(
   });
 
   router.post('/', requireAuth, requirePermission('batteries:write'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const data = createBatteryPackSchema.parse(req.body);
     const actorUserId = req.auth!.user.id;
-    const created = await repository.create(data, actorUserId);
+    const created = await repository.create(orgId, data, actorUserId);
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId,
       action: 'battery.created',
       resourceType: 'battery_pack',
@@ -64,16 +68,18 @@ export function createBatteriesRouter(
   });
 
   router.patch('/:id', requireAuth, requirePermission('batteries:write'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = batteryIdParamSchema.parse(req.params);
     const data = updateBatteryPackSchema.parse(req.body);
     const actorUserId = req.auth!.user.id;
-    const updated = await repository.update(id, data, actorUserId);
+    const updated = await repository.update(orgId, id, data, actorUserId);
 
     if (!updated) {
       throw new AppError(404, 'NOT_FOUND', `Battery pack "${id}" was not found.`);
     }
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId,
       action: 'battery.updated',
       resourceType: 'battery_pack',
@@ -87,15 +93,17 @@ export function createBatteriesRouter(
   });
 
   router.delete('/:id', requireAuth, requirePermission('batteries:write'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = batteryIdParamSchema.parse(req.params);
     const actorUserId = req.auth!.user.id;
-    const deleted = await repository.delete(id);
+    const deleted = await repository.delete(orgId, id);
 
     if (!deleted) {
       throw new AppError(404, 'NOT_FOUND', `Battery pack "${id}" was not found.`);
     }
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId,
       action: 'battery.deleted',
       resourceType: 'battery_pack',

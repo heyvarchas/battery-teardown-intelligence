@@ -24,10 +24,12 @@ import {
   InMemoryAuditRepository,
   InMemoryAuthRepository,
   InMemoryBatteryRepository,
+  InMemoryOrganizationRepository,
 } from './helpers/inMemoryStores.js';
 
 describe('Incident Management Lifecycle, Observation Escalation, Duplicate Prevention, RBAC & Audit', () => {
   const authRepository = new InMemoryAuthRepository();
+  const organizationRepository = new InMemoryOrganizationRepository(authRepository);
   const auditRepository = new InMemoryAuditRepository(authRepository);
   const batteryRepository = new InMemoryBatteryRepository();
   const procedureRepository = new InMemoryProcedureRepository(authRepository, batteryRepository);
@@ -45,6 +47,7 @@ describe('Incident Management Lifecycle, Observation Escalation, Duplicate Preve
   const app = createApp({
     batteryRepository,
     authRepository,
+    organizationRepository,
     auditRepository,
     procedureRepository,
     sessionRepository,

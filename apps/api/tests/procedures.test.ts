@@ -17,6 +17,7 @@ import {
   InMemoryAuditRepository,
   InMemoryAuthRepository,
   InMemoryBatteryRepository,
+  InMemoryOrganizationRepository,
 } from './helpers/inMemoryStores.js';
 
 const DEMO_STEPS = [
@@ -38,6 +39,7 @@ const DEMO_REFS = [
 
 describe('Procedure Management Lifecycle, RBAC, Immutability & Integrity', () => {
   const authRepository = new InMemoryAuthRepository();
+  const organizationRepository = new InMemoryOrganizationRepository(authRepository);
   const auditRepository = new InMemoryAuditRepository(authRepository);
   const batteryRepository = new InMemoryBatteryRepository();
   const procedureRepository = new InMemoryProcedureRepository(authRepository, batteryRepository);
@@ -45,6 +47,7 @@ describe('Procedure Management Lifecycle, RBAC, Immutability & Integrity', () =>
   const app = createApp({
     batteryRepository,
     authRepository,
+    organizationRepository,
     auditRepository,
     procedureRepository,
     authSecret: 'test-procedures-secret-at-least-32-characters-long',

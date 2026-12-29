@@ -1,14 +1,24 @@
-import type { LoginInput, Permission, PublicUser, RegisterInput } from '@battery-teardown/shared';
+import type {
+  LoginInput,
+  Permission,
+  PublicUser,
+  RegisterInput,
+  UserOrganizationMembership,
+} from '@battery-teardown/shared';
 import { createContext, useContext } from 'react';
 
 export interface AuthContextValue {
   user: PublicUser | null;
+  activeOrganization: UserOrganizationMembership | null;
+  memberships: UserOrganizationMembership[];
   expiresAt: string | null;
   isLoading: boolean;
   login: (input: LoginInput) => Promise<PublicUser>;
   register: (input: RegisterInput) => Promise<PublicUser>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
+  switchOrg: (organizationId: string) => Promise<void>;
+  acceptInvitation: (token: string) => Promise<void>;
   can: (permission: Permission) => boolean;
 }
 

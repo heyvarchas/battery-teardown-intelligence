@@ -84,8 +84,9 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
     private readonly incidentRepo: InMemoryIncidentRepository,
   ) {}
 
-  private findProcedureByVersionId(versionId: string) {
+  private findProcedureByVersionId(organizationId: string, versionId: string) {
     for (const p of this.procedureRepo.procedures.values()) {
+      if (this.procedureRepo.orgByProcedureId.get(p.id) !== organizationId) continue;
       const v = p.versions.find((ver) => ver.id === versionId);
       if (v) return { proc: p, version: v };
     }
@@ -94,13 +95,14 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
 
   private filterSessions(filters: NormalizedAnalyticsFilters) {
     return Array.from(this.sessionRepo.sessions.values()).filter((s) => {
+      if (s.organizationId !== filters.organizationId) return false;
       if (!matchesScope(s.isDemo, filters.applied.dataScope)) return false;
       if (!matchesDate(s.createdAt, filters)) return false;
       const bat = this.batteryRepo.records.get(s.batteryPackId);
       if (!matchesBattery(bat, filters)) return false;
       if (filters.applied.sessionStatus && s.status !== filters.applied.sessionStatus) return false;
       if (filters.applied.procedureId) {
-        const pv = this.findProcedureByVersionId(s.procedureVersionId);
+        const pv = this.findProcedureByVersionId(filters.organizationId, s.procedureVersionId);
         if (!pv || pv.proc.id !== filters.applied.procedureId) return false;
       }
       return true;
@@ -109,6 +111,7 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
 
   private filterIncidents(filters: NormalizedAnalyticsFilters) {
     return Array.from(this.incidentRepo.incidents.values()).filter((inc) => {
+      if (inc.organizationId !== filters.organizationId) return false;
       if (!matchesScope(inc.isDemo, filters.applied.dataScope)) return false;
       if (!matchesDate(inc.createdAt, filters)) return false;
       const bat = inc.batteryPackId
@@ -128,12 +131,12 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
         const ses = inc.teardownSessionId
           ? (this.sessionRepo.sessions.get(inc.teardownSessionId) ?? null)
           : null;
-        if (!ses) return false;
+        if (!ses || ses.organizationId !== filters.organizationId) return false;
         if (filters.applied.sessionStatus && ses.status !== filters.applied.sessionStatus) {
           return false;
         }
         if (filters.applied.procedureId) {
-          const pv = this.findProcedureByVersionId(ses.procedureVersionId);
+          const pv = this.findProcedureByVersionId(filters.organizationId, ses.procedureVersionId);
           if (!pv || pv.proc.id !== filters.applied.procedureId) return false;
         }
       }
@@ -143,6 +146,7 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
 
   private filterProcedures(filters: NormalizedAnalyticsFilters) {
     return Array.from(this.procedureRepo.procedures.values()).filter((p) => {
+      if (this.procedureRepo.orgByProcedureId.get(p.id) !== filters.organizationId) return false;
       if (!matchesScope(p.isDemo, filters.applied.dataScope)) return false;
       if (!matchesDate(p.createdAt, filters)) return false;
       const bat = p.batteryPackId ? (this.batteryRepo.records.get(p.batteryPackId) ?? null) : null;
@@ -156,7 +160,10 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
     filters: NormalizedAnalyticsFilters,
   ): Promise<BatteryAnalyticsResponse> {
     const base = Array.from(this.batteryRepo.records.values()).filter(
-      (b) => matchesDate(b.createdAt, filters) && matchesBattery(b, filters),
+      (b) =>
+        this.batteryRepo.orgByBatteryId.get(b.id) === filters.organizationId &&
+        matchesDate(b.createdAt, filters) &&
+        matchesBattery(b, filters),
     );
     const operationalCount = base.filter((b) => !b.isDemo).length;
     const demoCount = base.filter((b) => b.isDemo).length;
@@ -269,7 +276,7 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
       if (s.status === 'CANCELLED') bEntry.cancelledSessions += 1;
       batMap.set(bat.id, bEntry);
 
-      const pv = this.findProcedureByVersionId(s.procedureVersionId);
+      const pv = this.findProcedureByVersionId(filters.organizationId, s.procedureVersionId);
       if (pv) {
         const pEntry = pvMap.get(pv.version.id) ?? {
           procedureVersionId: pv.version.id,
@@ -406,7 +413,7 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
     const sesAnalytics = await this.getSessionAnalytics(filters);
     const mostRef = sesAnalytics.byProcedureVersion
       .filter((row) => {
-        const pv = this.findProcedureByVersionId(row.procedureVersionId);
+        const pv = this.findProcedureByVersionId(filters.organizationId, row.procedureVersionId);
         return Boolean(pv?.version.approvedAt);
       })
       .slice(0, 10);
@@ -414,6 +421,7 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
     let approvedReviews = 0;
     let rejectedReviews = 0;
     for (const p of this.procedureRepo.procedures.values()) {
+      if (this.procedureRepo.orgByProcedureId.get(p.id) !== filters.organizationId) continue;
       if (!matchesScope(p.isDemo, filters.applied.dataScope)) continue;
       if (filters.applied.procedureId && p.id !== filters.applied.procedureId) continue;
       const bat = p.batteryPackId ? (this.batteryRepo.records.get(p.batteryPackId) ?? null) : null;
@@ -562,6 +570,7 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
 
     const revMap = new Map<string, { approved: number; rejected: number }>();
     for (const p of this.procedureRepo.procedures.values()) {
+      if (this.procedureRepo.orgByProcedureId.get(p.id) !== filters.organizationId) continue;
       if (!matchesScope(p.isDemo, filters.applied.dataScope)) continue;
       if (filters.applied.procedureId && p.id !== filters.applied.procedureId) continue;
       const bat = p.batteryPackId ? (this.batteryRepo.records.get(p.batteryPackId) ?? null) : null;
@@ -614,13 +623,16 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
       this.getProcedureAnalytics(filters),
     ]);
 
-    const allBats = Array.from(this.batteryRepo.records.values());
+    const allBats = Array.from(this.batteryRepo.records.values()).filter(
+      (b) => this.batteryRepo.orgByBatteryId.get(b.id) === filters.organizationId,
+    );
     const manufacturers = Array.from(new Set(allBats.map((b) => b.manufacturer))).sort();
     const chemistries = Array.from(
       new Set(allBats.map((b) => b.chemistry?.trim() || 'Unspecified')),
     ).sort();
     const models = Array.from(new Set(allBats.map((b) => b.modelName))).sort();
     const procOpts = Array.from(this.procedureRepo.procedures.values())
+      .filter((p) => this.procedureRepo.orgByProcedureId.get(p.id) === filters.organizationId)
       .map((p) => ({ id: p.id, code: p.code, title: p.title, isDemo: p.isDemo }))
       .sort((a, b) => a.code.localeCompare(b.code));
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { AppShell } from './components/AppShell';
 import { AuthProvider } from './context/AuthContext';
+import { useAuth } from './context/useAuth';
 import { getRouteById, resolveRouteFromHash, type RouteId } from './navigation/routes';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { BatteryCataloguePage } from './pages/BatteryCataloguePage';
@@ -14,6 +15,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { TeardownSessionsPage } from './pages/TeardownSessionsPage';
 
 function WorkspaceApp() {
+  const { activeOrganization } = useAuth();
   const [activeRoute, setActiveRoute] = useState<RouteId>(() =>
     resolveRouteFromHash(window.location.hash),
   );
@@ -40,6 +42,7 @@ function WorkspaceApp() {
   }, []);
 
   const currentRoute = getRouteById(activeRoute);
+  const orgKey = activeOrganization?.organizationId ?? 'no-org';
 
   useEffect(() => {
     document.title = `${currentRoute.label} | Battery Teardown Intelligence Platform`;
@@ -47,25 +50,27 @@ function WorkspaceApp() {
 
   return (
     <AppShell activeRoute={activeRoute} onNavigate={navigate}>
-      {activeRoute === 'overview' ? (
-        <OverviewPage onNavigate={navigate} />
-      ) : activeRoute === 'battery-catalogue' ? (
-        <BatteryCataloguePage onNavigate={navigate} />
-      ) : activeRoute === 'procedures' ? (
-        <ProceduresPage onNavigate={navigate} />
-      ) : activeRoute === 'teardown-sessions' ? (
-        <TeardownSessionsPage onNavigate={navigate} />
-      ) : activeRoute === 'incidents' ? (
-        <IncidentsPage onNavigate={navigate} />
-      ) : activeRoute === 'analytics' ? (
-        <AnalyticsPage onNavigate={navigate} />
-      ) : activeRoute === 'evidence' ? (
-        <EvidencePage onNavigate={navigate} />
-      ) : activeRoute === 'settings' ? (
-        <SettingsPage />
-      ) : (
-        <SectionPlaceholderPage route={currentRoute} />
-      )}
+      <div key={orgKey}>
+        {activeRoute === 'overview' ? (
+          <OverviewPage onNavigate={navigate} />
+        ) : activeRoute === 'battery-catalogue' ? (
+          <BatteryCataloguePage onNavigate={navigate} />
+        ) : activeRoute === 'procedures' ? (
+          <ProceduresPage onNavigate={navigate} />
+        ) : activeRoute === 'teardown-sessions' ? (
+          <TeardownSessionsPage onNavigate={navigate} />
+        ) : activeRoute === 'incidents' ? (
+          <IncidentsPage onNavigate={navigate} />
+        ) : activeRoute === 'analytics' ? (
+          <AnalyticsPage onNavigate={navigate} />
+        ) : activeRoute === 'evidence' ? (
+          <EvidencePage onNavigate={navigate} />
+        ) : activeRoute === 'settings' ? (
+          <SettingsPage />
+        ) : (
+          <SectionPlaceholderPage route={currentRoute} />
+        )}
+      </div>
     </AppShell>
   );
 }

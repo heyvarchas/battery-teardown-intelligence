@@ -22,7 +22,7 @@ import {
 } from '@battery-teardown/shared';
 import { Router } from 'express';
 
-import { requireAuth, requirePermission } from '../middleware/auth.js';
+import { requireActiveOrganization, requireAuth, requirePermission } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 import type { AuditRepository } from '../repositories/authRepository.js';
 import type { IncidentRepository } from '../repositories/incidentRepository.js';
@@ -84,13 +84,13 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
   const { incidentRepository, auditRepository } = options;
   const getNow = options.now ?? (() => new Date());
 
-  // List active assignable investigators (Supervisors / Safety Officers / Administrators)
   router.get(
     '/investigators',
     requireAuth,
     requirePermission('incidents:manage'),
-    async (_req, res) => {
-      const items = await incidentRepository.listAssignableInvestigators();
+    async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
+      const items = await incidentRepository.listAssignableInvestigators(orgId);
       const payload = incidentInvestigatorsResponseSchema.parse({
         items,
         total: items.length,
@@ -99,8 +99,8 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     },
   );
 
-  // List & filter incidents
-  router.get('/', requireAuth, async (req, res) => {
+  router.get('/', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const user = req.auth!.user;
     const isManager = hasPermission(user.roles, 'incidents:manage');
     const isReporter = hasPermission(user.roles, 'incidents:report');
@@ -124,7 +124,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
         typeof req.query.batteryPackId === 'string' ? req.query.batteryPackId : undefined,
     });
 
-    const items = await incidentRepository.list({
+    const items = await incidentRepository.list(orgId, {
       ...query,
       ...(isManager ? {} : { scopedUserId: user.id }),
     });
@@ -136,12 +136,12 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     res.status(200).json(payload);
   });
 
-  // Create incident manually (incidents:report)
   router.post('/', requireAuth, requirePermission('incidents:report'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const data = createIncidentSchema.parse(req.body);
     const actor = req.auth!.user;
 
-    const existingCode = await incidentRepository.findByCode(data.incidentCode);
+    const existingCode = await incidentRepository.findByCode(orgId, data.incidentCode);
     if (existingCode) {
       throw new AppError(409, 'CONFLICT', `Incident code "${data.incidentCode}" already exists.`);
     }
@@ -150,12 +150,12 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     let resolvedIsDemo = data.isDemo;
 
     if (data.teardownSessionId) {
-      const session = await incidentRepository.findSessionForLink(data.teardownSessionId);
+      const session = await incidentRepository.findSessionForLink(orgId, data.teardownSessionId);
       if (!session) {
         throw new AppError(
           400,
           'INVALID_SESSION',
-          `Teardown session "${data.teardownSessionId}" does not exist.`,
+          `Teardown session "${data.teardownSessionId}" does not exist in this organization.`,
         );
       }
       assertCanLinkSession(actor, session.assignedOperatorId);
@@ -172,17 +172,18 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
         resolvedIsDemo = true;
       }
     } else if (resolvedBatteryPackId) {
-      const exists = await incidentRepository.batteryPackExists(resolvedBatteryPackId);
+      const exists = await incidentRepository.batteryPackExists(orgId, resolvedBatteryPackId);
       if (!exists) {
         throw new AppError(
           400,
           'INVALID_BATTERY_PACK',
-          `Battery pack "${resolvedBatteryPackId}" does not exist.`,
+          `Battery pack "${resolvedBatteryPackId}" does not exist in this organization.`,
         );
       }
     }
 
     const created = await incidentRepository.create({
+      organizationId: orgId,
       incidentCode: data.incidentCode,
       title: data.title,
       description: data.description,
@@ -204,6 +205,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     });
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'incident.created',
       resourceType: 'incident',
@@ -221,21 +223,22 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     res.status(201).json(incidentDetailSchema.parse(created));
   });
 
-  // Create incident from an eligible session observation (ANOMALY, EQUIPMENT_ISSUE, PROCESS_DEVIATION)
   router.post(
     '/from-observation',
     requireAuth,
     requirePermission('incidents:report'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const data = createIncidentFromObservationSchema.parse(req.body);
       const actor = req.auth!.user;
 
-      const existingCode = await incidentRepository.findByCode(data.incidentCode);
+      const existingCode = await incidentRepository.findByCode(orgId, data.incidentCode);
       if (existingCode) {
         throw new AppError(409, 'CONFLICT', `Incident code "${data.incidentCode}" already exists.`);
       }
 
       const observation = await incidentRepository.findObservationForLink(
+        orgId,
         data.sessionId,
         data.observationId,
       );
@@ -243,7 +246,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
         throw new AppError(
           404,
           'OBSERVATION_NOT_FOUND',
-          'Session observation was not found for the specified teardown session.',
+          'Session observation was not found for the specified teardown session in this organization.',
         );
       }
 
@@ -257,7 +260,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
         );
       }
 
-      const existingCount = await incidentRepository.countByObservationId(observation.id);
+      const existingCount = await incidentRepository.countByObservationId(orgId, observation.id);
       if (existingCount > 0) {
         if (!data.allowDuplicate) {
           throw new AppError(
@@ -292,6 +295,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       const isDemo = data.isDemo || observation.session.isDemo;
 
       const created = await incidentRepository.create({
+        organizationId: orgId,
         incidentCode: data.incidentCode,
         title: data.title,
         description,
@@ -321,6 +325,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       });
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'incident.created_from_observation',
         resourceType: 'incident',
@@ -340,10 +345,10 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     },
   );
 
-  // Get incident detail
-  router.get('/:id', requireAuth, async (req, res) => {
+  router.get('/:id', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = incidentIdParamSchema.parse(req.params);
-    const incident = await incidentRepository.findById(id);
+    const incident = await incidentRepository.findById(orgId, id);
 
     if (!incident) {
       throw new AppError(404, 'NOT_FOUND', `Incident "${id}" was not found.`);
@@ -353,10 +358,10 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     res.status(200).json(incidentDetailSchema.parse(incident));
   });
 
-  // Get immutable incident history & append-only notes
-  router.get('/:id/history', requireAuth, async (req, res) => {
+  router.get('/:id/history', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = incidentIdParamSchema.parse(req.params);
-    const incident = await incidentRepository.findById(id);
+    const incident = await incidentRepository.findById(orgId, id);
 
     if (!incident) {
       throw new AppError(404, 'NOT_FOUND', `Incident "${id}" was not found.`);
@@ -364,7 +369,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
 
     assertIncidentReadAccess(req.auth!.user, incident);
 
-    const history = await incidentRepository.getHistory(id);
+    const history = await incidentRepository.getHistory(orgId, id);
     if (!history) {
       throw new AppError(404, 'NOT_FOUND', `Incident "${id}" was not found.`);
     }
@@ -377,17 +382,17 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     res.status(200).json(payload);
   });
 
-  // Acknowledge incident (OPEN -> ACKNOWLEDGED)
   router.post(
     '/:id/acknowledge',
     requireAuth,
     requirePermission('incidents:manage'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = incidentIdParamSchema.parse(req.params);
       const body = acknowledgeIncidentSchema.parse(req.body ?? {});
       const actor = req.auth!.user;
 
-      const incident = await incidentRepository.findById(id);
+      const incident = await incidentRepository.findById(orgId, id);
       if (!incident) {
         throw new AppError(404, 'NOT_FOUND', `Incident "${id}" was not found.`);
       }
@@ -401,6 +406,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       const updated = await incidentRepository.transitionStatus({
+        organizationId: orgId,
         incidentId: id,
         expectedFrom: ['OPEN'],
         toStatus: 'ACKNOWLEDGED',
@@ -417,6 +423,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'incident.acknowledged',
         resourceType: 'incident',
@@ -427,17 +434,17 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     },
   );
 
-  // Assign or reassign investigator
   router.post(
     '/:id/assign',
     requireAuth,
     requirePermission('incidents:manage'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = incidentIdParamSchema.parse(req.params);
       const body = assignIncidentSchema.parse(req.body);
       const actor = req.auth!.user;
 
-      const incident = await incidentRepository.findById(id);
+      const incident = await incidentRepository.findById(orgId, id);
       if (!incident) {
         throw new AppError(404, 'NOT_FOUND', `Incident "${id}" was not found.`);
       }
@@ -450,16 +457,17 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
         );
       }
 
-      const eligible = await incidentRepository.isEligibleInvestigator(body.investigatorId);
+      const eligible = await incidentRepository.isEligibleInvestigator(orgId, body.investigatorId);
       if (!eligible) {
         throw new AppError(
           400,
           'INVALID_INVESTIGATOR',
-          'Assigned investigator must be an active user authorized to manage or investigate incidents.',
+          'Assigned investigator must be an active member of this organization authorized to manage or investigate incidents.',
         );
       }
 
       const updated = await incidentRepository.assignInvestigator({
+        organizationId: orgId,
         incidentId: id,
         investigatorId: body.investigatorId,
         actorUserId: actor.id,
@@ -472,6 +480,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'incident.assigned',
         resourceType: 'incident',
@@ -485,17 +494,17 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     },
   );
 
-  // Update investigation status (OPEN -> ACKNOWLEDGED or OPEN/ACKNOWLEDGED -> UNDER_INVESTIGATION)
   router.post(
     '/:id/status',
     requireAuth,
     requirePermission('incidents:manage'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = incidentIdParamSchema.parse(req.params);
       const body = updateIncidentStatusSchema.parse(req.body);
       const actor = req.auth!.user;
 
-      const incident = await incidentRepository.findById(id);
+      const incident = await incidentRepository.findById(orgId, id);
       if (!incident) {
         throw new AppError(404, 'NOT_FOUND', `Incident "${id}" was not found.`);
       }
@@ -519,6 +528,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
 
       const eventType = body.status === 'ACKNOWLEDGED' ? 'ACKNOWLEDGED' : 'INVESTIGATION_STARTED';
       const updated = await incidentRepository.transitionStatus({
+        organizationId: orgId,
         incidentId: id,
         expectedFrom,
         toStatus: body.status,
@@ -535,6 +545,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'incident.status_updated',
         resourceType: 'incident',
@@ -546,17 +557,17 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     },
   );
 
-  // Append-only investigation note
   router.post(
     '/:id/notes',
     requireAuth,
     requirePermission('incidents:manage'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = incidentIdParamSchema.parse(req.params);
       const data = createIncidentNoteSchema.parse(req.body);
       const actor = req.auth!.user;
 
-      const incident = await incidentRepository.findById(id);
+      const incident = await incidentRepository.findById(orgId, id);
       if (!incident) {
         throw new AppError(404, 'NOT_FOUND', `Incident "${id}" was not found.`);
       }
@@ -570,6 +581,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       const note = await incidentRepository.addNote({
+        organizationId: orgId,
         incidentId: id,
         data,
         authorId: actor.id,
@@ -581,6 +593,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'incident.note_added',
         resourceType: 'incident_note',
@@ -592,17 +605,17 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     },
   );
 
-  // Resolve incident (ACKNOWLEDGED | UNDER_INVESTIGATION -> RESOLVED) with mandatory summary
   router.post(
     '/:id/resolve',
     requireAuth,
     requirePermission('incidents:manage'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = incidentIdParamSchema.parse(req.params);
       const body = resolveIncidentSchema.parse(req.body);
       const actor = req.auth!.user;
 
-      const incident = await incidentRepository.findById(id);
+      const incident = await incidentRepository.findById(orgId, id);
       if (!incident) {
         throw new AppError(404, 'NOT_FOUND', `Incident "${id}" was not found.`);
       }
@@ -618,6 +631,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       const updated = await incidentRepository.transitionStatus({
+        organizationId: orgId,
         incidentId: id,
         expectedFrom: ['ACKNOWLEDGED', 'UNDER_INVESTIGATION'],
         toStatus: 'RESOLVED',
@@ -633,6 +647,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'incident.resolved',
         resourceType: 'incident',
@@ -644,17 +659,17 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     },
   );
 
-  // Close resolved incident (RESOLVED -> CLOSED)
   router.post(
     '/:id/close',
     requireAuth,
     requirePermission('incidents:manage'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = incidentIdParamSchema.parse(req.params);
       const body = closeIncidentSchema.parse(req.body ?? {});
       const actor = req.auth!.user;
 
-      const incident = await incidentRepository.findById(id);
+      const incident = await incidentRepository.findById(orgId, id);
       if (!incident) {
         throw new AppError(404, 'NOT_FOUND', `Incident "${id}" was not found.`);
       }
@@ -670,6 +685,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       const updated = await incidentRepository.transitionStatus({
+        organizationId: orgId,
         incidentId: id,
         expectedFrom: ['RESOLVED'],
         toStatus: 'CLOSED',
@@ -686,6 +702,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'incident.closed',
         resourceType: 'incident',
@@ -696,17 +713,17 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
     },
   );
 
-  // Reopen resolved or closed incident (RESOLVED | CLOSED -> OPEN) with mandatory reason
   router.post(
     '/:id/reopen',
     requireAuth,
     requirePermission('incidents:manage'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = incidentIdParamSchema.parse(req.params);
       const body = reopenIncidentSchema.parse(req.body);
       const actor = req.auth!.user;
 
-      const incident = await incidentRepository.findById(id);
+      const incident = await incidentRepository.findById(orgId, id);
       if (!incident) {
         throw new AppError(404, 'NOT_FOUND', `Incident "${id}" was not found.`);
       }
@@ -720,6 +737,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       const updated = await incidentRepository.transitionStatus({
+        organizationId: orgId,
         incidentId: id,
         expectedFrom: ['RESOLVED', 'CLOSED'],
         toStatus: 'OPEN',
@@ -736,6 +754,7 @@ export function createIncidentsRouter(options: IncidentsRouterOptions): Router {
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'incident.reopened',
         resourceType: 'incident',

@@ -29,6 +29,7 @@ import {
   InMemoryAuditRepository,
   InMemoryAuthRepository,
   InMemoryBatteryRepository,
+  InMemoryOrganizationRepository,
 } from './helpers/inMemoryStores.js';
 
 // Valid minimal 1x1 PNG binary
@@ -74,6 +75,7 @@ function buildMultipart(
 
 describe('Evidence & Media Management: Streaming Storage, Signature Checks, Isolation, SHA-256 Integrity & Audit', () => {
   const authRepository = new InMemoryAuthRepository();
+  const organizationRepository = new InMemoryOrganizationRepository(authRepository);
   const auditRepository = new InMemoryAuditRepository(authRepository);
   const batteryRepository = new InMemoryBatteryRepository();
   const procedureRepository = new InMemoryProcedureRepository(authRepository, batteryRepository);
@@ -123,6 +125,7 @@ describe('Evidence & Media Management: Streaming Storage, Signature Checks, Isol
     const app = createApp({
       batteryRepository,
       authRepository,
+      organizationRepository,
       auditRepository,
       procedureRepository,
       sessionRepository,

@@ -45,30 +45,38 @@ export interface ReviewQueueRecord {
 }
 
 export interface ProcedureRepository {
-  list(filter: ListProceduresFilter): Promise<ProcedureSummary[]>;
-  listApprovedCandidates(search?: string): Promise<ProcedureDetail[]>;
-  listReviewQueue(): Promise<ReviewQueueRecord[]>;
-  findById(id: string): Promise<ProcedureDetail | null>;
-  findByCode(code: string): Promise<{ id: string } | null>;
-  batteryPackExists(id: string): Promise<boolean>;
-  createProcedure(data: CreateProcedureData, authorId: string): Promise<ProcedureDetail>;
+  list(organizationId: string, filter: ListProceduresFilter): Promise<ProcedureSummary[]>;
+  listApprovedCandidates(organizationId: string, search?: string): Promise<ProcedureDetail[]>;
+  listReviewQueue(organizationId: string): Promise<ReviewQueueRecord[]>;
+  findById(organizationId: string, id: string): Promise<ProcedureDetail | null>;
+  findByCode(organizationId: string, code: string): Promise<{ id: string } | null>;
+  batteryPackExists(organizationId: string, id: string): Promise<boolean>;
+  createProcedure(
+    organizationId: string,
+    data: CreateProcedureData,
+    authorId: string,
+  ): Promise<ProcedureDetail>;
   updateDraftVersion(
+    organizationId: string,
     procedureId: string,
     versionId: string,
     data: UpdateProcedureDraftData,
   ): Promise<ProcedureDetail | null>;
   createNewVersion(
+    organizationId: string,
     procedureId: string,
     data: CreateProcedureVersionData,
     authorId: string,
   ): Promise<ProcedureDetail | null>;
   submitVersion(
+    organizationId: string,
     procedureId: string,
     versionId: string,
     submittedById: string,
     submittedAt: Date,
   ): Promise<ProcedureDetail | null>;
   reviewVersion(params: {
+    organizationId: string;
     procedureId: string;
     versionId: string;
     reviewerId: string;
@@ -78,6 +86,7 @@ export interface ProcedureRepository {
     reviewedAt: Date;
   }): Promise<ProcedureDetail | null>;
   archiveProcedure(
+    organizationId: string,
     procedureId: string,
     archivedById: string,
     archivedAt: Date,
@@ -200,8 +209,9 @@ function toSummary(detail: ProcedureDetail): ProcedureSummary {
 }
 
 export class PrismaProcedureRepository implements ProcedureRepository {
-  async list(filter: ListProceduresFilter): Promise<ProcedureSummary[]> {
+  async list(organizationId: string, filter: ListProceduresFilter): Promise<ProcedureSummary[]> {
     const where: Prisma.ProcedureWhereInput = {
+      organizationId,
       ...(filter.includeArchived ? {} : { isArchived: false }),
       ...(filter.search
         ? {
@@ -238,8 +248,12 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     return rows.map((row) => toSummary(mapProcedureDetail(row)));
   }
 
-  async listApprovedCandidates(search?: string): Promise<ProcedureDetail[]> {
+  async listApprovedCandidates(
+    organizationId: string,
+    search?: string,
+  ): Promise<ProcedureDetail[]> {
     const where: Prisma.ProcedureWhereInput = {
+      organizationId,
       isArchived: false,
       versions: {
         some: { status: 'APPROVED' },
@@ -272,9 +286,10 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     return rows.map(mapProcedureDetail);
   }
 
-  async listReviewQueue(): Promise<ReviewQueueRecord[]> {
+  async listReviewQueue(organizationId: string): Promise<ReviewQueueRecord[]> {
     const rows = await prisma.procedureVersion.findMany({
       where: {
+        organizationId,
         status: 'IN_REVIEW',
         procedure: { isArchived: false },
       },
@@ -302,30 +317,34 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     }));
   }
 
-  async findById(id: string): Promise<ProcedureDetail | null> {
-    const row = await prisma.procedure.findUnique({
-      where: { id },
+  async findById(organizationId: string, id: string): Promise<ProcedureDetail | null> {
+    const row = await prisma.procedure.findFirst({
+      where: { id, organizationId },
       include: procedureDetailInclude,
     });
     return row ? mapProcedureDetail(row) : null;
   }
 
-  async findByCode(code: string): Promise<{ id: string } | null> {
+  async findByCode(organizationId: string, code: string): Promise<{ id: string } | null> {
     return prisma.procedure.findUnique({
-      where: { code },
+      where: { organizationId_code: { organizationId, code } },
       select: { id: true },
     });
   }
 
-  async batteryPackExists(id: string): Promise<boolean> {
-    const row = await prisma.batteryPack.findUnique({
-      where: { id },
+  async batteryPackExists(organizationId: string, id: string): Promise<boolean> {
+    const row = await prisma.batteryPack.findFirst({
+      where: { id, organizationId },
       select: { id: true },
     });
     return Boolean(row);
   }
 
-  async createProcedure(data: CreateProcedureData, authorId: string): Promise<ProcedureDetail> {
+  async createProcedure(
+    organizationId: string,
+    data: CreateProcedureData,
+    authorId: string,
+  ): Promise<ProcedureDetail> {
     const procedureId = crypto.randomUUID();
     const contentHash = computeProcedureVersionHash({
       procedureId,
@@ -340,6 +359,7 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     const row = await prisma.procedure.create({
       data: {
         id: procedureId,
+        organizationId,
         code: data.code,
         title: data.title,
         summary: data.summary ?? null,
@@ -369,13 +389,14 @@ export class PrismaProcedureRepository implements ProcedureRepository {
   }
 
   async updateDraftVersion(
+    organizationId: string,
     procedureId: string,
     versionId: string,
     data: UpdateProcedureDraftData,
   ): Promise<ProcedureDetail | null> {
     const updated = await prisma.$transaction(async (tx) => {
       const existingVersion = await tx.procedureVersion.findFirst({
-        where: { id: versionId, procedureId },
+        where: { id: versionId, procedureId, organizationId },
       });
       if (!existingVersion) {
         return null;
@@ -407,19 +428,19 @@ export class PrismaProcedureRepository implements ProcedureRepository {
       }
       if (data.batteryPackId !== undefined) {
         procedureUpdate.batteryPack = data.batteryPackId
-          ? { connect: { id: data.batteryPackId } }
+          ? { connect: { id_organizationId: { id: data.batteryPackId, organizationId } } }
           : { disconnect: true };
       }
 
       if (Object.keys(procedureUpdate).length > 0) {
         await tx.procedure.update({
-          where: { id: procedureId },
+          where: { id_organizationId: { id: procedureId, organizationId } },
           data: procedureUpdate,
         });
       }
 
       await tx.procedureVersion.update({
-        where: { id: versionId },
+        where: { id_organizationId: { id: versionId, organizationId } },
         data: {
           scope: nextScope,
           steps: nextSteps as unknown as Prisma.InputJsonValue,
@@ -432,7 +453,7 @@ export class PrismaProcedureRepository implements ProcedureRepository {
       });
 
       return tx.procedure.findUnique({
-        where: { id: procedureId },
+        where: { id_organizationId: { id: procedureId, organizationId } },
         include: procedureDetailInclude,
       });
     });
@@ -441,13 +462,14 @@ export class PrismaProcedureRepository implements ProcedureRepository {
   }
 
   async createNewVersion(
+    organizationId: string,
     procedureId: string,
     data: CreateProcedureVersionData,
     authorId: string,
   ): Promise<ProcedureDetail | null> {
     const updated = await prisma.$transaction(async (tx) => {
-      const proc = await tx.procedure.findUnique({
-        where: { id: procedureId },
+      const proc = await tx.procedure.findFirst({
+        where: { id: procedureId, organizationId },
         select: {
           id: true,
           versions: {
@@ -474,6 +496,7 @@ export class PrismaProcedureRepository implements ProcedureRepository {
 
       await tx.procedureVersion.create({
         data: {
+          organizationId,
           procedureId,
           versionNumber: nextVersionNumber,
           status: 'DRAFT',
@@ -489,12 +512,12 @@ export class PrismaProcedureRepository implements ProcedureRepository {
       });
 
       await tx.procedure.update({
-        where: { id: procedureId },
+        where: { id_organizationId: { id: procedureId, organizationId } },
         data: { updatedAt: new Date() },
       });
 
       return tx.procedure.findUnique({
-        where: { id: procedureId },
+        where: { id_organizationId: { id: procedureId, organizationId } },
         include: procedureDetailInclude,
       });
     });
@@ -503,14 +526,21 @@ export class PrismaProcedureRepository implements ProcedureRepository {
   }
 
   async submitVersion(
+    organizationId: string,
     procedureId: string,
     versionId: string,
     submittedById: string,
     submittedAt: Date,
   ): Promise<ProcedureDetail | null> {
     const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.procedureVersion.findFirst({
+        where: { id: versionId, procedureId, organizationId },
+        select: { id: true },
+      });
+      if (!existing) return null;
+
       await tx.procedureVersion.update({
-        where: { id: versionId },
+        where: { id_organizationId: { id: versionId, organizationId } },
         data: {
           status: 'IN_REVIEW',
           submittedAt,
@@ -519,12 +549,12 @@ export class PrismaProcedureRepository implements ProcedureRepository {
       });
 
       await tx.procedure.update({
-        where: { id: procedureId },
+        where: { id_organizationId: { id: procedureId, organizationId } },
         data: { updatedAt: submittedAt },
       });
 
       return tx.procedure.findUnique({
-        where: { id: procedureId },
+        where: { id_organizationId: { id: procedureId, organizationId } },
         include: procedureDetailInclude,
       });
     });
@@ -533,6 +563,7 @@ export class PrismaProcedureRepository implements ProcedureRepository {
   }
 
   async reviewVersion(params: {
+    organizationId: string;
     procedureId: string;
     versionId: string;
     reviewerId: string;
@@ -542,8 +573,19 @@ export class PrismaProcedureRepository implements ProcedureRepository {
     reviewedAt: Date;
   }): Promise<ProcedureDetail | null> {
     const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.procedureVersion.findFirst({
+        where: {
+          id: params.versionId,
+          procedureId: params.procedureId,
+          organizationId: params.organizationId,
+        },
+        select: { id: true },
+      });
+      if (!existing) return null;
+
       await tx.procedureReview.create({
         data: {
+          organizationId: params.organizationId,
           procedureVersionId: params.versionId,
           reviewerId: params.reviewerId,
           decision: params.decision as PrismaReviewDecision,
@@ -553,9 +595,9 @@ export class PrismaProcedureRepository implements ProcedureRepository {
       });
 
       if (params.decision === 'APPROVED') {
-        // Supersede any previously active APPROVED version while preserving its complete history
         await tx.procedureVersion.updateMany({
           where: {
+            organizationId: params.organizationId,
             procedureId: params.procedureId,
             status: 'APPROVED',
             id: { not: params.versionId },
@@ -567,7 +609,9 @@ export class PrismaProcedureRepository implements ProcedureRepository {
         });
 
         await tx.procedureVersion.update({
-          where: { id: params.versionId },
+          where: {
+            id_organizationId: { id: params.versionId, organizationId: params.organizationId },
+          },
           data: {
             status: 'APPROVED',
             approvedAt: params.reviewedAt,
@@ -576,7 +620,9 @@ export class PrismaProcedureRepository implements ProcedureRepository {
         });
       } else {
         await tx.procedureVersion.update({
-          where: { id: params.versionId },
+          where: {
+            id_organizationId: { id: params.versionId, organizationId: params.organizationId },
+          },
           data: {
             status: 'REJECTED',
             rejectedAt: params.reviewedAt,
@@ -586,12 +632,16 @@ export class PrismaProcedureRepository implements ProcedureRepository {
       }
 
       await tx.procedure.update({
-        where: { id: params.procedureId },
+        where: {
+          id_organizationId: { id: params.procedureId, organizationId: params.organizationId },
+        },
         data: { updatedAt: params.reviewedAt },
       });
 
       return tx.procedure.findUnique({
-        where: { id: params.procedureId },
+        where: {
+          id_organizationId: { id: params.procedureId, organizationId: params.organizationId },
+        },
         include: procedureDetailInclude,
       });
     });
@@ -600,13 +650,21 @@ export class PrismaProcedureRepository implements ProcedureRepository {
   }
 
   async archiveProcedure(
+    organizationId: string,
     procedureId: string,
     archivedById: string,
     archivedAt: Date,
   ): Promise<ProcedureDetail | null> {
     const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.procedure.findFirst({
+        where: { id: procedureId, organizationId },
+        select: { id: true },
+      });
+      if (!existing) return null;
+
       await tx.procedureVersion.updateMany({
         where: {
+          organizationId,
           procedureId,
           status: { in: ['DRAFT', 'IN_REVIEW', 'APPROVED'] },
         },
@@ -617,7 +675,7 @@ export class PrismaProcedureRepository implements ProcedureRepository {
       });
 
       await tx.procedure.update({
-        where: { id: procedureId },
+        where: { id_organizationId: { id: procedureId, organizationId } },
         data: {
           isArchived: true,
           archivedAt,
@@ -626,7 +684,7 @@ export class PrismaProcedureRepository implements ProcedureRepository {
       });
 
       return tx.procedure.findUnique({
-        where: { id: procedureId },
+        where: { id_organizationId: { id: procedureId, organizationId } },
         include: procedureDetailInclude,
       });
     });

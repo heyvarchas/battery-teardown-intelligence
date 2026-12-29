@@ -16,6 +16,17 @@ enum Role {
   TECHNICIAN
 }
 
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
 enum ProcedureLifecycleStatus {
   DRAFT
   IN_REVIEW
@@ -107,92 +118,188 @@ enum EvidenceTargetType {
 }
 
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique @db.VarChar(255)
-  displayName  String   @map("display_name") @db.VarChar(120)
-  passwordHash String   @map("password_hash") @db.Text
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id              String   @id @default(uuid()) @db.Uuid
+  email           String   @unique @db.VarChar(255)
+  displayName     String   @map("display_name") @db.VarChar(120)
+  passwordHash    String   @map("password_hash") @db.Text
+  isActive        Boolean  @default(true) @map("is_active")
+  isPlatformAdmin Boolean  @default(false) @map("is_platform_admin")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  roles                UserRole[]
-  sessions             Session[]
-  auditLogs            AuditLog[]           @relation("AuditActor")
-  createdBatteries     BatteryPack[]        @relation("BatteryCreatedBy")
-  updatedBatteries     BatteryPack[]        @relation("BatteryUpdatedBy")
-  createdProcedures    Procedure[]          @relation("ProcedureCreatedBy")
-  archivedProcedures   Procedure[]          @relation("ProcedureArchivedBy")
-  authoredVersions     ProcedureVersion[]   @relation("ProcedureVersionAuthor")
-  submittedVersions    ProcedureVersion[]   @relation("ProcedureVersionSubmittedBy")
-  approvedVersions     ProcedureVersion[]   @relation("ProcedureVersionApprovedBy")
-  rejectedVersions     ProcedureVersion[]   @relation("ProcedureVersionRejectedBy")
-  procedureReviews     ProcedureReview[]    @relation("ProcedureReviewer")
-  assignedTeardowns    TeardownSession[]    @relation("TeardownAssignedOperator")
-  createdTeardowns     TeardownSession[]    @relation("TeardownCreatedBy")
-  startedTeardowns     TeardownSession[]    @relation("TeardownStartedBy")
-  completedTeardowns   TeardownSession[]    @relation("TeardownCompletedBy")
-  cancelledTeardowns   TeardownSession[]    @relation("TeardownCancelledBy")
-  recordedObservations  SessionObservation[] @relation("ObservationRecordedBy")
-  sessionEvents         SessionEvent[]       @relation("SessionEventActor")
-  reportedIncidents     Incident[]           @relation("IncidentReporter")
-  assignedIncidents     Incident[]           @relation("IncidentInvestigator")
-  acknowledgedIncidents Incident[]           @relation("IncidentAcknowledgedBy")
-  resolvedIncidents     Incident[]           @relation("IncidentResolvedBy")
-  closedIncidents       Incident[]           @relation("IncidentClosedBy")
-  reopenedIncidents     Incident[]           @relation("IncidentReopenedBy")
-  incidentNotes               IncidentNote[]        @relation("IncidentNoteAuthor")
-  incidentEvents              IncidentEvent[]       @relation("IncidentEventActor")
-  uploadedEvidence            Evidence[]            @relation("EvidenceUploadedBy")
-  archivedEvidence            Evidence[]            @relation("EvidenceArchivedBy")
-  createdEvidenceAssociations EvidenceAssociation[] @relation("EvidenceAssociatedBy")
-  removedEvidenceAssociations EvidenceAssociation[] @relation("EvidenceAssociationRemovedBy")
-  evidenceEvents              EvidenceEvent[]       @relation("EvidenceEventActor")
+  createdOrganizations        Organization[]           @relation("OrganizationCreatedBy")
+  suspendedOrganizations      Organization[]           @relation("OrganizationSuspendedBy")
+  memberships                 OrganizationMembership[] @relation("MembershipUser")
+  invitedMemberships          OrganizationMembership[] @relation("MembershipInvitedBy")
+  sentInvitations             OrganizationInvitation[] @relation("InvitationInvitedBy")
+  acceptedInvitations         OrganizationInvitation[] @relation("InvitationAcceptedBy")
+  revokedInvitations          OrganizationInvitation[] @relation("InvitationRevokedBy")
+  sessions                    Session[]
+  auditLogs                   AuditLog[]               @relation("AuditActor")
+  createdBatteries            BatteryPack[]            @relation("BatteryCreatedBy")
+  updatedBatteries            BatteryPack[]            @relation("BatteryUpdatedBy")
+  createdProcedures           Procedure[]              @relation("ProcedureCreatedBy")
+  archivedProcedures          Procedure[]              @relation("ProcedureArchivedBy")
+  authoredVersions            ProcedureVersion[]       @relation("ProcedureVersionAuthor")
+  submittedVersions           ProcedureVersion[]       @relation("ProcedureVersionSubmittedBy")
+  approvedVersions            ProcedureVersion[]       @relation("ProcedureVersionApprovedBy")
+  rejectedVersions            ProcedureVersion[]       @relation("ProcedureVersionRejectedBy")
+  procedureReviews            ProcedureReview[]        @relation("ProcedureReviewer")
+  assignedTeardowns           TeardownSession[]        @relation("TeardownAssignedOperator")
+  createdTeardowns            TeardownSession[]        @relation("TeardownCreatedBy")
+  startedTeardowns            TeardownSession[]        @relation("TeardownStartedBy")
+  completedTeardowns          TeardownSession[]        @relation("TeardownCompletedBy")
+  cancelledTeardowns          TeardownSession[]        @relation("TeardownCancelledBy")
+  recordedObservations        SessionObservation[]     @relation("ObservationRecordedBy")
+  sessionEvents               SessionEvent[]           @relation("SessionEventActor")
+  reportedIncidents           Incident[]               @relation("IncidentReporter")
+  assignedIncidents           Incident[]               @relation("IncidentInvestigator")
+  acknowledgedIncidents       Incident[]               @relation("IncidentAcknowledgedBy")
+  resolvedIncidents           Incident[]               @relation("IncidentResolvedBy")
+  closedIncidents             Incident[]               @relation("IncidentClosedBy")
+  reopenedIncidents           Incident[]               @relation("IncidentReopenedBy")
+  incidentNotes               IncidentNote[]           @relation("IncidentNoteAuthor")
+  incidentEvents              IncidentEvent[]          @relation("IncidentEventActor")
+  uploadedEvidence            Evidence[]               @relation("EvidenceUploadedBy")
+  archivedEvidence            Evidence[]               @relation("EvidenceArchivedBy")
+  createdEvidenceAssociations EvidenceAssociation[]    @relation("EvidenceAssociatedBy")
+  removedEvidenceAssociations EvidenceAssociation[]    @relation("EvidenceAssociationRemovedBy")
+  evidenceEvents              EvidenceEvent[]          @relation("EvidenceEventActor")
 
   @@map("users")
 }
 
-model UserRole {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
-  role       Role
-  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
-  assignedBy String?  @map("assigned_by") @db.Uuid
+model Organization {
+  id               String             @id @default(uuid()) @db.Uuid
+  name             String             @db.VarChar(160)
+  slug             String             @unique @db.VarChar(80)
+  description      String?            @db.Text
+  status           OrganizationStatus @default(ACTIVE)
+  isDemo           Boolean            @default(false) @map("is_demo")
+  createdById      String?            @map("created_by_id") @db.Uuid
+  suspendedAt      DateTime?          @map("suspended_at") @db.Timestamptz(6)
+  suspendedById    String?            @map("suspended_by_id") @db.Uuid
+  suspensionReason String?            @map("suspension_reason") @db.Text
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdBy            User?                    @relation("OrganizationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  suspendedBy          User?                    @relation("OrganizationSuspendedBy", fields: [suspendedById], references: [id], onDelete: SetNull)
+  memberships          OrganizationMembership[]
+  invitations          OrganizationInvitation[]
+  activeSessions       Session[]
+  auditLogs            AuditLog[]
+  batteryPacks         BatteryPack[]
+  procedures           Procedure[]
+  procedureVersions    ProcedureVersion[]
+  procedureReviews     ProcedureReview[]
+  teardownSessions     TeardownSession[]
+  sessionObservations  SessionObservation[]
+  sessionEvents        SessionEvent[]
+  incidents            Incident[]
+  incidentNotes        IncidentNote[]
+  incidentEvents       IncidentEvent[]
+  evidence             Evidence[]
+  evidenceAssociations EvidenceAssociation[]
+  evidenceEvents       EvidenceEvent[]
 
-  @@unique([userId, role])
+  @@index([status])
+  @@map("organizations")
+}
+
+model OrganizationMembership {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  status         MembershipStatus @default(ACTIVE)
+  joinedAt       DateTime?        @map("joined_at") @db.Timestamptz(6)
+  invitedById    String?          @map("invited_by_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user         User                         @relation("MembershipUser", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy    User?                        @relation("MembershipInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  roles        OrganizationMembershipRole[]
+
+  @@unique([organizationId, userId])
   @@index([userId])
-  @@map("user_roles")
+  @@index([organizationId, status])
+  @@map("organization_memberships")
+}
+
+model OrganizationMembershipRole {
+  id           String   @id @default(uuid()) @db.Uuid
+  membershipId String   @map("membership_id") @db.Uuid
+  role         Role
+  assignedAt   DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  assignedBy   String?  @map("assigned_by") @db.Uuid
+
+  membership OrganizationMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, role])
+  @@index([membershipId])
+  @@map("organization_membership_roles")
+}
+
+model OrganizationInvitation {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  email          String    @db.VarChar(255)
+  roles          Role[]
+  tokenHash      String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  acceptedAt     DateTime? @map("accepted_at") @db.Timestamptz(6)
+  acceptedById   String?   @map("accepted_by_id") @db.Uuid
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedById    String?   @map("revoked_by_id") @db.Uuid
+  invitedById    String    @map("invited_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User         @relation("InvitationInvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+  acceptedBy   User?        @relation("InvitationAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+  revokedBy    User?        @relation("InvitationRevokedBy", fields: [revokedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, email])
+  @@index([expiresAt])
+  @@map("organization_invitations")
 }
 
 model Session {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  tokenHash String    @unique @map("token_hash") @db.VarChar(128)
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
-  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  userAgent String?   @map("user_agent") @db.VarChar(512)
-  ipAddress String?   @map("ip_address") @db.VarChar(64)
+  id                   String    @id @default(uuid()) @db.Uuid
+  userId               String    @map("user_id") @db.Uuid
+  activeOrganizationId String?   @map("active_organization_id") @db.Uuid
+  tokenHash            String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt            DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt            DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  userAgent            String?   @map("user_agent") @db.VarChar(512)
+  ipAddress            String?   @map("ip_address") @db.VarChar(64)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeOrganization Organization? @relation(fields: [activeOrganizationId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([activeOrganizationId])
   @@index([expiresAt])
   @@map("sessions")
 }
 
 model AuditLog {
-  id           String   @id @default(uuid()) @db.Uuid
-  actorUserId  String?  @map("actor_user_id") @db.Uuid
-  action       String   @db.VarChar(100)
-  resourceType String   @map("resource_type") @db.VarChar(80)
-  resourceId   String?  @map("resource_id") @db.VarChar(120)
-  metadata     Json?
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  action         String   @db.VarChar(100)
+  resourceType   String   @map("resource_type") @db.VarChar(80)
+  resourceId     String?  @map("resource_id") @db.VarChar(120)
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  actor User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actor        User?         @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
+  @@index([organizationId, createdAt])
   @@index([actorUserId])
   @@index([action])
   @@index([createdAt])
@@ -201,6 +308,7 @@ model AuditLog {
 
 model BatteryPack {
   id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
   manufacturer      String   @db.VarChar(120)
   modelName         String   @map("model_name") @db.VarChar(160)
   chemistry         String?  @db.VarChar(80)
@@ -215,13 +323,16 @@ model BatteryPack {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  createdBy        User?             @relation("BatteryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy        User?             @relation("BatteryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdBy            User?                 @relation("BatteryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy            User?                 @relation("BatteryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   procedures           Procedure[]
   teardownSessions     TeardownSession[]
   incidents            Incident[]
   evidenceAssociations EvidenceAssociation[]
 
+  @@unique([id, organizationId])
+  @@index([organizationId])
   @@index([manufacturer])
   @@index([modelName])
   @@map("battery_packs")
@@ -229,7 +340,8 @@ model BatteryPack {
 
 model Procedure {
   id                String    @id @default(uuid()) @db.Uuid
-  code              String    @unique @db.VarChar(60)
+  organizationId    String    @map("organization_id") @db.Uuid
+  code              String    @db.VarChar(60)
   title             String    @db.VarChar(180)
   summary           String?   @db.Text
   batteryPackId     String?   @map("battery_pack_id") @db.Uuid
@@ -242,12 +354,16 @@ model Procedure {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  batteryPack BatteryPack?       @relation(fields: [batteryPackId], references: [id], onDelete: SetNull)
-  createdBy   User               @relation("ProcedureCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  batteryPack          BatteryPack?          @relation(fields: [batteryPackId], references: [id], onDelete: SetNull)
+  createdBy            User                  @relation("ProcedureCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   archivedBy           User?                 @relation("ProcedureArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
   versions             ProcedureVersion[]
   evidenceAssociations EvidenceAssociation[]
 
+  @@unique([organizationId, code])
+  @@unique([id, organizationId])
+  @@index([organizationId])
   @@index([batteryPackId])
   @@index([isArchived])
   @@map("procedures")
@@ -255,6 +371,7 @@ model Procedure {
 
 model ProcedureVersion {
   id               String                   @id @default(uuid()) @db.Uuid
+  organizationId   String                   @map("organization_id") @db.Uuid
   procedureId      String                   @map("procedure_id") @db.Uuid
   versionNumber    Int                      @map("version_number")
   status           ProcedureLifecycleStatus @default(DRAFT)
@@ -276,16 +393,19 @@ model ProcedureVersion {
   createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  procedure        Procedure         @relation(fields: [procedureId], references: [id], onDelete: Cascade)
-  author           User              @relation("ProcedureVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
-  submittedBy      User?             @relation("ProcedureVersionSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
-  approvedBy       User?             @relation("ProcedureVersionApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
-  rejectedBy       User?             @relation("ProcedureVersionRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  procedure            Procedure             @relation(fields: [procedureId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  author               User                  @relation("ProcedureVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  submittedBy          User?                 @relation("ProcedureVersionSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  approvedBy           User?                 @relation("ProcedureVersionApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectedBy           User?                 @relation("ProcedureVersionRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
   reviews              ProcedureReview[]
   teardownSessions     TeardownSession[]
   evidenceAssociations EvidenceAssociation[]
 
   @@unique([procedureId, versionNumber])
+  @@unique([id, organizationId])
+  @@index([organizationId])
   @@index([procedureId, status])
   @@index([status])
   @@map("procedure_versions")
@@ -293,6 +413,7 @@ model ProcedureVersion {
 
 model ProcedureReview {
   id                  String         @id @default(uuid()) @db.Uuid
+  organizationId      String         @map("organization_id") @db.Uuid
   procedureVersionId  String         @map("procedure_version_id") @db.Uuid
   reviewerId          String         @map("reviewer_id") @db.Uuid
   decision            ReviewDecision
@@ -300,9 +421,11 @@ model ProcedureReview {
   verifiedContentHash String         @map("verified_content_hash") @db.VarChar(64)
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  procedureVersion ProcedureVersion @relation(fields: [procedureVersionId], references: [id], onDelete: Cascade)
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  procedureVersion ProcedureVersion @relation(fields: [procedureVersionId, organizationId], references: [id, organizationId], onDelete: Cascade)
   reviewer         User             @relation("ProcedureReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
 
+  @@index([organizationId])
   @@index([procedureVersionId])
   @@index([reviewerId])
   @@map("procedure_reviews")
@@ -310,7 +433,8 @@ model ProcedureReview {
 
 model TeardownSession {
   id                 String                @id @default(uuid()) @db.Uuid
-  sessionCode        String                @unique @map("session_code") @db.VarChar(60)
+  organizationId     String                @map("organization_id") @db.Uuid
+  sessionCode        String                @map("session_code") @db.VarChar(60)
   batteryPackId      String                @map("battery_pack_id") @db.Uuid
   procedureVersionId String                @map("procedure_version_id") @db.Uuid
   status             TeardownSessionStatus @default(PLANNED)
@@ -329,18 +453,22 @@ model TeardownSession {
   createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  batteryPack      BatteryPack          @relation(fields: [batteryPackId], references: [id], onDelete: Restrict)
-  procedureVersion ProcedureVersion     @relation(fields: [procedureVersionId], references: [id], onDelete: Restrict)
-  assignedOperator User                 @relation("TeardownAssignedOperator", fields: [assignedOperatorId], references: [id], onDelete: Restrict)
-  createdBy        User                 @relation("TeardownCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  startedBy        User?                @relation("TeardownStartedBy", fields: [startedById], references: [id], onDelete: SetNull)
-  completedBy      User?                @relation("TeardownCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
-  cancelledBy      User?                @relation("TeardownCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  batteryPack          BatteryPack           @relation(fields: [batteryPackId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  procedureVersion     ProcedureVersion      @relation(fields: [procedureVersionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  assignedOperator     User                  @relation("TeardownAssignedOperator", fields: [assignedOperatorId], references: [id], onDelete: Restrict)
+  createdBy            User                  @relation("TeardownCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  startedBy            User?                 @relation("TeardownStartedBy", fields: [startedById], references: [id], onDelete: SetNull)
+  completedBy          User?                 @relation("TeardownCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  cancelledBy          User?                 @relation("TeardownCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
   observations         SessionObservation[]
   events               SessionEvent[]
   incidents            Incident[]
   evidenceAssociations EvidenceAssociation[]
 
+  @@unique([organizationId, sessionCode])
+  @@unique([id, organizationId])
+  @@index([organizationId])
   @@index([status])
   @@index([assignedOperatorId])
   @@index([batteryPackId])
@@ -350,6 +478,7 @@ model TeardownSession {
 
 model SessionObservation {
   id                String                 @id @default(uuid()) @db.Uuid
+  organizationId    String                 @map("organization_id") @db.Uuid
   sessionId         String                 @map("session_id") @db.Uuid
   observationType   SessionObservationType @map("observation_type")
   description       String                 @db.Text
@@ -357,36 +486,43 @@ model SessionObservation {
   recordedById      String                 @map("recorded_by_id") @db.Uuid
   recordedAt        DateTime               @default(now()) @map("recorded_at") @db.Timestamptz(6)
 
-  session              TeardownSession       @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  session              TeardownSession       @relation(fields: [sessionId, organizationId], references: [id, organizationId], onDelete: Restrict)
   recordedBy           User                  @relation("ObservationRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
   incidents            Incident[]
   evidenceAssociations EvidenceAssociation[]
 
+  @@unique([id, organizationId])
+  @@index([organizationId])
   @@index([sessionId, recordedAt])
   @@index([recordedById])
   @@map("session_observations")
 }
 
 model SessionEvent {
-  id          String                 @id @default(uuid()) @db.Uuid
-  sessionId   String                 @map("session_id") @db.Uuid
-  eventType   String                 @map("event_type") @db.VarChar(60)
-  fromStatus  TeardownSessionStatus? @map("from_status")
-  toStatus    TeardownSessionStatus? @map("to_status")
-  actorUserId String                 @map("actor_user_id") @db.Uuid
-  notes       String?                @db.Text
-  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String                 @id @default(uuid()) @db.Uuid
+  organizationId String                 @map("organization_id") @db.Uuid
+  sessionId      String                 @map("session_id") @db.Uuid
+  eventType      String                 @map("event_type") @db.VarChar(60)
+  fromStatus     TeardownSessionStatus? @map("from_status")
+  toStatus       TeardownSessionStatus? @map("to_status")
+  actorUserId    String                 @map("actor_user_id") @db.Uuid
+  notes          String?                @db.Text
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  session TeardownSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
-  actor   User            @relation("SessionEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  session      TeardownSession @relation(fields: [sessionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  actor        User            @relation("SessionEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
 
+  @@index([organizationId])
   @@index([sessionId, createdAt])
   @@map("session_events")
 }
 
 model Incident {
   id                     String                 @id @default(uuid()) @db.Uuid
-  incidentCode           String                 @unique @map("incident_code") @db.VarChar(60)
+  organizationId         String                 @map("organization_id") @db.Uuid
+  incidentCode           String                 @map("incident_code") @db.VarChar(60)
   title                  String                 @db.VarChar(180)
   description            String                 @db.Text
   classification         IncidentClassification
@@ -411,19 +547,23 @@ model Incident {
   createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  teardownSession      TeardownSession?    @relation(fields: [teardownSessionId], references: [id], onDelete: Restrict)
-  sessionObservation   SessionObservation? @relation(fields: [sessionObservationId], references: [id], onDelete: Restrict)
-  batteryPack          BatteryPack?        @relation(fields: [batteryPackId], references: [id], onDelete: Restrict)
-  reporter             User                @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Restrict)
-  assignedInvestigator User?               @relation("IncidentInvestigator", fields: [assignedInvestigatorId], references: [id], onDelete: Restrict)
-  acknowledgedBy       User?               @relation("IncidentAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
-  resolvedBy           User?               @relation("IncidentResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
-  closedBy             User?               @relation("IncidentClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
-  reopenedBy           User?               @relation("IncidentReopenedBy", fields: [reopenedById], references: [id], onDelete: SetNull)
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  teardownSession      TeardownSession?      @relation(fields: [teardownSessionId], references: [id], onDelete: Restrict)
+  sessionObservation   SessionObservation?   @relation(fields: [sessionObservationId], references: [id], onDelete: Restrict)
+  batteryPack          BatteryPack?          @relation(fields: [batteryPackId], references: [id], onDelete: Restrict)
+  reporter             User                  @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  assignedInvestigator User?                 @relation("IncidentInvestigator", fields: [assignedInvestigatorId], references: [id], onDelete: Restrict)
+  acknowledgedBy       User?                 @relation("IncidentAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  resolvedBy           User?                 @relation("IncidentResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  closedBy             User?                 @relation("IncidentClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  reopenedBy           User?                 @relation("IncidentReopenedBy", fields: [reopenedById], references: [id], onDelete: SetNull)
   notes                IncidentNote[]
   events               IncidentEvent[]
   evidenceAssociations EvidenceAssociation[]
 
+  @@unique([organizationId, incidentCode])
+  @@unique([id, organizationId])
+  @@index([organizationId])
   @@index([status])
   @@index([severity])
   @@index([classification])
@@ -436,43 +576,50 @@ model Incident {
 }
 
 model IncidentNote {
-  id          String           @id @default(uuid()) @db.Uuid
-  incidentId  String           @map("incident_id") @db.Uuid
-  noteType    IncidentNoteType @map("note_type")
-  description String           @db.Text
-  metadata    Json?
-  authorId    String           @map("author_id") @db.Uuid
-  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  incidentId     String           @map("incident_id") @db.Uuid
+  noteType       IncidentNoteType @map("note_type")
+  description    String           @db.Text
+  metadata       Json?
+  authorId       String           @map("author_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Restrict)
-  author   User     @relation("IncidentNoteAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  incident     Incident     @relation(fields: [incidentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  author       User         @relation("IncidentNoteAuthor", fields: [authorId], references: [id], onDelete: Restrict)
 
+  @@index([organizationId])
   @@index([incidentId, createdAt])
   @@index([authorId])
   @@map("incident_notes")
 }
 
 model IncidentEvent {
-  id          String          @id @default(uuid()) @db.Uuid
-  incidentId  String          @map("incident_id") @db.Uuid
-  eventType   String          @map("event_type") @db.VarChar(60)
-  fromStatus  IncidentStatus? @map("from_status")
-  toStatus    IncidentStatus? @map("to_status")
-  description String          @db.Text
-  metadata    Json?
-  actorUserId String          @map("actor_user_id") @db.Uuid
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  incidentId     String          @map("incident_id") @db.Uuid
+  eventType      String          @map("event_type") @db.VarChar(60)
+  fromStatus     IncidentStatus? @map("from_status")
+  toStatus       IncidentStatus? @map("to_status")
+  description    String          @db.Text
+  metadata       Json?
+  actorUserId    String          @map("actor_user_id") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Restrict)
-  actor    User     @relation("IncidentEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  incident     Incident     @relation(fields: [incidentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  actor        User         @relation("IncidentEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
 
+  @@index([organizationId])
   @@index([incidentId, createdAt])
   @@map("incident_events")
 }
 
 model Evidence {
   id               String                @id @default(uuid()) @db.Uuid
-  evidenceCode     String                @unique @map("evidence_code") @db.VarChar(60)
+  organizationId   String                @map("organization_id") @db.Uuid
+  evidenceCode     String                @map("evidence_code") @db.VarChar(60)
   originalFilename String                @map("original_filename") @db.VarChar(255)
   storageKey       String                @unique @map("storage_key") @db.VarChar(255)
   mimeType         String                @map("mime_type") @db.VarChar(100)
@@ -490,11 +637,15 @@ model Evidence {
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   uploadedBy   User                  @relation("EvidenceUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
   archivedBy   User?                 @relation("EvidenceArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
   associations EvidenceAssociation[]
   events       EvidenceEvent[]
 
+  @@unique([organizationId, evidenceCode])
+  @@unique([id, organizationId])
+  @@index([organizationId])
   @@index([category])
   @@index([storageStatus])
   @@index([isDemo])
@@ -505,6 +656,7 @@ model Evidence {
 
 model EvidenceAssociation {
   id                   String             @id @default(uuid()) @db.Uuid
+  organizationId       String             @map("organization_id") @db.Uuid
   evidenceId           String             @map("evidence_id") @db.Uuid
   targetType           EvidenceTargetType @map("target_type")
   batteryPackId        String?            @map("battery_pack_id") @db.Uuid
@@ -519,7 +671,8 @@ model EvidenceAssociation {
   removedById          String?            @map("removed_by_id") @db.Uuid
   removalReason        String?            @map("removal_reason") @db.Text
 
-  evidence           Evidence            @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  evidence           Evidence            @relation(fields: [evidenceId, organizationId], references: [id, organizationId], onDelete: Restrict)
   batteryPack        BatteryPack?        @relation(fields: [batteryPackId], references: [id], onDelete: Restrict)
   teardownSession    TeardownSession?    @relation(fields: [teardownSessionId], references: [id], onDelete: Restrict)
   sessionObservation SessionObservation? @relation(fields: [sessionObservationId], references: [id], onDelete: Restrict)
@@ -529,6 +682,7 @@ model EvidenceAssociation {
   associatedBy       User                @relation("EvidenceAssociatedBy", fields: [associatedById], references: [id], onDelete: Restrict)
   removedBy          User?               @relation("EvidenceAssociationRemovedBy", fields: [removedById], references: [id], onDelete: SetNull)
 
+  @@index([organizationId])
   @@index([evidenceId, removedAt])
   @@index([batteryPackId])
   @@index([teardownSessionId])
@@ -540,17 +694,20 @@ model EvidenceAssociation {
 }
 
 model EvidenceEvent {
-  id          String   @id @default(uuid()) @db.Uuid
-  evidenceId  String   @map("evidence_id") @db.Uuid
-  eventType   String   @map("event_type") @db.VarChar(60)
-  description String   @db.Text
-  metadata    Json?
-  actorUserId String   @map("actor_user_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  evidenceId     String   @map("evidence_id") @db.Uuid
+  eventType      String   @map("event_type") @db.VarChar(60)
+  description    String   @db.Text
+  metadata       Json?
+  actorUserId    String   @map("actor_user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  evidence Evidence @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
-  actor    User     @relation("EvidenceEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  evidence     Evidence     @relation(fields: [evidenceId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  actor        User         @relation("EvidenceEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
 
+  @@index([organizationId])
   @@index([evidenceId, createdAt])
   @@map("evidence_events")
 }

@@ -23,8 +23,9 @@ import type {
 import type { InMemorySessionRepository } from './inMemorySessionRepository.js';
 import type { InMemoryAuthRepository, InMemoryBatteryRepository } from './inMemoryStores.js';
 
-interface StoredIncident {
+export interface StoredIncident {
   id: string;
+  organizationId: string;
   incidentCode: string;
   title: string;
   description: string;
@@ -159,10 +160,11 @@ export class InMemoryIncidentRepository implements IncidentRepository {
     return summary;
   }
 
-  async list(filter: ListIncidentsFilter): Promise<IncidentSummary[]> {
+  async list(organizationId: string, filter: ListIncidentsFilter): Promise<IncidentSummary[]> {
     const results: IncidentSummary[] = [];
 
     for (const stored of this.incidents.values()) {
+      if (stored.organizationId !== organizationId) continue;
       if (filter.status && stored.status !== filter.status) continue;
       if (filter.severity && stored.severity !== filter.severity) continue;
       if (filter.classification && stored.classification !== filter.classification) continue;
@@ -198,10 +200,12 @@ export class InMemoryIncidentRepository implements IncidentRepository {
     return results;
   }
 
-  async listAssignableInvestigators(): Promise<ActorSummary[]> {
+  async listAssignableInvestigators(organizationId: string): Promise<ActorSummary[]> {
     const list: ActorSummary[] = [];
     for (const u of this.authRepo.users.values()) {
-      if (u.isActive && hasPermission(u.roles, 'incidents:manage')) {
+      if (!u.isActive) continue;
+      const roles = this.authRepo.getUserRolesInOrganization(organizationId, u.id);
+      if (hasPermission(roles, 'incidents:manage')) {
         list.push({ id: u.id, displayName: u.displayName, email: u.email });
       }
     }
@@ -209,29 +213,37 @@ export class InMemoryIncidentRepository implements IncidentRepository {
     return list;
   }
 
-  async findById(id: string): Promise<IncidentDetail | null> {
+  async findById(organizationId: string, id: string): Promise<IncidentDetail | null> {
     const stored = this.incidents.get(id);
-    return stored ? this.hydrateDetail(stored) : null;
+    if (!stored || stored.organizationId !== organizationId) return null;
+    return this.hydrateDetail(stored);
   }
 
-  async findByCode(code: string): Promise<{ id: string } | null> {
+  async findByCode(organizationId: string, code: string): Promise<{ id: string } | null> {
     for (const inc of this.incidents.values()) {
-      if (inc.incidentCode === code) return { id: inc.id };
+      if (inc.organizationId === organizationId && inc.incidentCode === code) {
+        return { id: inc.id };
+      }
     }
     return null;
   }
 
-  async countByObservationId(observationId: string): Promise<number> {
+  async countByObservationId(organizationId: string, observationId: string): Promise<number> {
     let count = 0;
     for (const inc of this.incidents.values()) {
-      if (inc.sessionObservationId === observationId) count += 1;
+      if (inc.organizationId === organizationId && inc.sessionObservationId === observationId) {
+        count += 1;
+      }
     }
     return count;
   }
 
-  async findSessionForLink(sessionId: string): Promise<SessionLookupTarget | null> {
+  async findSessionForLink(
+    organizationId: string,
+    sessionId: string,
+  ): Promise<SessionLookupTarget | null> {
     const s = this.sessionRepo.sessions.get(sessionId);
-    if (!s) return null;
+    if (!s || s.organizationId !== organizationId) return null;
     return {
       id: s.id,
       sessionCode: s.sessionCode,
@@ -242,11 +254,12 @@ export class InMemoryIncidentRepository implements IncidentRepository {
   }
 
   async findObservationForLink(
+    organizationId: string,
     sessionId: string,
     observationId: string,
   ): Promise<ObservationLookupTarget | null> {
     const s = this.sessionRepo.sessions.get(sessionId);
-    if (!s) return null;
+    if (!s || s.organizationId !== organizationId) return null;
     const obs = s.observations.find((o) => o.id === observationId);
     if (!obs) return null;
     return {
@@ -264,14 +277,17 @@ export class InMemoryIncidentRepository implements IncidentRepository {
     };
   }
 
-  async batteryPackExists(id: string): Promise<boolean> {
-    return this.batteryRepo.records.has(id);
+  async batteryPackExists(organizationId: string, id: string): Promise<boolean> {
+    return (
+      this.batteryRepo.records.has(id) && this.batteryRepo.orgByBatteryId.get(id) === organizationId
+    );
   }
 
-  async isEligibleInvestigator(userId: string): Promise<boolean> {
+  async isEligibleInvestigator(organizationId: string, userId: string): Promise<boolean> {
     const u = this.authRepo.users.get(userId);
     if (!u || !u.isActive) return false;
-    return hasPermission(u.roles, 'incidents:manage');
+    const roles = this.authRepo.getUserRolesInOrganization(organizationId, userId);
+    return hasPermission(roles, 'incidents:manage');
   }
 
   async create(input: CreateIncidentRecordInput): Promise<IncidentDetail> {
@@ -280,6 +296,7 @@ export class InMemoryIncidentRepository implements IncidentRepository {
 
     const stored: StoredIncident = {
       id,
+      organizationId: input.organizationId,
       incidentCode: input.incidentCode,
       title: input.title,
       description: input.description,
@@ -325,6 +342,7 @@ export class InMemoryIncidentRepository implements IncidentRepository {
   }
 
   async assignInvestigator(params: {
+    organizationId: string;
     incidentId: string;
     investigatorId: string;
     actorUserId: string;
@@ -332,7 +350,12 @@ export class InMemoryIncidentRepository implements IncidentRepository {
     notes?: string | null;
   }): Promise<IncidentDetail | null> {
     const stored = this.incidents.get(params.incidentId);
-    if (!stored || stored.status === 'RESOLVED' || stored.status === 'CLOSED') {
+    if (
+      !stored ||
+      stored.organizationId !== params.organizationId ||
+      stored.status === 'RESOLVED' ||
+      stored.status === 'CLOSED'
+    ) {
       return null;
     }
 
@@ -364,6 +387,7 @@ export class InMemoryIncidentRepository implements IncidentRepository {
   }
 
   async transitionStatus(params: {
+    organizationId: string;
     incidentId: string;
     expectedFrom: IncidentStatus[];
     toStatus: IncidentStatus;
@@ -376,7 +400,11 @@ export class InMemoryIncidentRepository implements IncidentRepository {
     reopenReason?: string | null;
   }): Promise<IncidentDetail | null> {
     const stored = this.incidents.get(params.incidentId);
-    if (!stored || !params.expectedFrom.includes(stored.status)) {
+    if (
+      !stored ||
+      stored.organizationId !== params.organizationId ||
+      !params.expectedFrom.includes(stored.status)
+    ) {
       return null;
     }
 
@@ -419,13 +447,14 @@ export class InMemoryIncidentRepository implements IncidentRepository {
   }
 
   async addNote(params: {
+    organizationId: string;
     incidentId: string;
     data: CreateIncidentNoteData;
     authorId: string;
     createdAt: Date;
   }): Promise<IncidentNote | null> {
     const stored = this.incidents.get(params.incidentId);
-    if (!stored || stored.status === 'CLOSED') {
+    if (!stored || stored.organizationId !== params.organizationId || stored.status === 'CLOSED') {
       return null;
     }
 
@@ -457,12 +486,15 @@ export class InMemoryIncidentRepository implements IncidentRepository {
     return structuredClone(note);
   }
 
-  async getHistory(incidentId: string): Promise<{
+  async getHistory(
+    organizationId: string,
+    incidentId: string,
+  ): Promise<{
     events: IncidentEvent[];
     notes: IncidentNote[];
   } | null> {
     const stored = this.incidents.get(incidentId);
-    if (!stored) return null;
+    if (!stored || stored.organizationId !== organizationId) return null;
     return {
       events: structuredClone(stored.events),
       notes: structuredClone(stored.notes),

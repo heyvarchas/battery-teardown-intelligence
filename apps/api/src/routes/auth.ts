@@ -14,12 +14,18 @@ import {
   setSessionCookie,
 } from '../auth/sessionTokens.js';
 import { env } from '../config/env.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, resolveActiveMembership } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
-import type { AuditRepository, AuthRepository } from '../repositories/authRepository.js';
+import {
+  buildPublicUser,
+  type AuditRepository,
+  type AuthRepository,
+} from '../repositories/authRepository.js';
+import type { OrganizationRepository } from '../repositories/organizationRepository.js';
 
 export interface AuthRouterOptions {
   authRepository: AuthRepository;
+  organizationRepository: OrganizationRepository;
   auditRepository: AuditRepository;
   now?: () => Date;
   sessionTtlMs?: number;
@@ -28,36 +34,93 @@ export interface AuthRouterOptions {
 
 export function createAuthRouter(options: AuthRouterOptions): Router {
   const router = Router();
-  const { authRepository, auditRepository } = options;
+  const { authRepository, organizationRepository, auditRepository } = options;
   const getNow = options.now ?? (() => new Date());
   const sessionTtlMs = options.sessionTtlMs ?? env.sessionTtlMs;
   const authSecret = options.authSecret ?? env.authSecret;
 
   router.post('/register', async (req, res) => {
     const input = registerSchema.parse(req.body);
+    const now = getNow();
 
     const existing = await authRepository.findUserByEmail(input.email);
     if (existing) {
       throw new AppError(409, 'EMAIL_TAKEN', 'An account with this email already exists.');
     }
 
-    const userCount = await authRepository.countUsers();
-    const assignedRoles: Role[] = userCount === 0 ? ['ADMINISTRATOR'] : ['TECHNICIAN'];
+    let targetOrgId: string;
+    let assignedRoles: Role[];
+    let isPlatformAdmin = false;
+    let invitedById: string | null = null;
+    let acceptedInvitationId: string | null = null;
+
+    if (input.invitationToken) {
+      const invHash = hashSessionToken(input.invitationToken, authSecret);
+      const invitation = await organizationRepository.findInvitationByTokenHash(invHash);
+      if (
+        !invitation ||
+        invitation.acceptedAt !== null ||
+        invitation.revokedAt !== null ||
+        invitation.expiresAt.getTime() <= now.getTime()
+      ) {
+        throw new AppError(
+          400,
+          'INVALID_INVITATION',
+          'Invitation token is invalid, revoked, or expired.',
+        );
+      }
+      if (invitation.organizationStatus !== 'ACTIVE') {
+        throw new AppError(403, 'ORGANIZATION_SUSPENDED', 'Cannot join a suspended organization.');
+      }
+      if (invitation.email !== input.email) {
+        throw new AppError(
+          403,
+          'INVITATION_EMAIL_MISMATCH',
+          'This invitation was issued for a different email address.',
+        );
+      }
+
+      targetOrgId = invitation.organizationId;
+      assignedRoles = invitation.roles;
+      invitedById = invitation.invitedById;
+      acceptedInvitationId = invitation.id;
+    } else {
+      const defaultOrg = await authRepository.ensureDefaultOrganization();
+      const userCount = await authRepository.countUsers();
+      targetOrgId = defaultOrg.id;
+      isPlatformAdmin = userCount === 0;
+      assignedRoles = userCount === 0 ? ['ADMINISTRATOR'] : ['TECHNICIAN'];
+    }
 
     const passwordHash = await hashPassword(input.password);
-    const user = await authRepository.createUserWithRoles({
+    const created = await authRepository.createUserWithOrganizationMembership({
       email: input.email,
       displayName: input.displayName,
       passwordHash,
+      isPlatformAdmin,
+      organizationId: targetOrgId,
       roles: assignedRoles,
+      assignedBy: invitedById,
     });
+
+    if (acceptedInvitationId) {
+      await organizationRepository.acceptInvitation({
+        invitationId: acceptedInvitationId,
+        userId: created.user.id,
+        now,
+      });
+    }
+
+    const activeMembership = resolveActiveMembership(created.memberships, targetOrgId);
+    const publicUser = buildPublicUser(created.user, activeMembership);
 
     const rawToken = generateSessionToken();
     const tokenHash = hashSessionToken(rawToken, authSecret);
-    const expiresAt = new Date(getNow().getTime() + sessionTtlMs);
+    const expiresAt = new Date(now.getTime() + sessionTtlMs);
 
     await authRepository.createSession({
-      userId: user.id,
+      userId: created.user.id,
+      activeOrganizationId: activeMembership?.organizationId ?? null,
       tokenHash,
       expiresAt,
       userAgent: req.get('user-agent') ?? null,
@@ -65,21 +128,25 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
     });
 
     await auditRepository.record({
-      actorUserId: user.id,
+      organizationId: targetOrgId,
+      actorUserId: created.user.id,
       action: 'auth.register',
       resourceType: 'user',
-      resourceId: user.id,
+      resourceId: created.user.id,
       metadata: {
         assignedRoles,
-        bootstrappedAdmin: userCount === 0,
+        bootstrappedAdmin: isPlatformAdmin,
+        joinedViaInvitation: Boolean(acceptedInvitationId),
       },
     });
 
     setSessionCookie(res, rawToken, expiresAt);
 
     const payload = authSessionResponseSchema.parse({
-      user,
+      user: publicUser,
       expiresAt: expiresAt.toISOString(),
+      activeOrganization: activeMembership,
+      memberships: created.memberships,
     });
     res.status(201).json(payload);
   });
@@ -111,12 +178,16 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
       await authRepository.revokeSessionByTokenHash(req.auth.tokenHash);
     }
 
+    const activeMembership = resolveActiveMembership(found.memberships, null);
+    const publicUser = buildPublicUser(found.user, activeMembership);
+
     const rawToken = generateSessionToken();
     const tokenHash = hashSessionToken(rawToken, authSecret);
     const expiresAt = new Date(getNow().getTime() + sessionTtlMs);
 
     await authRepository.createSession({
       userId: found.user.id,
+      activeOrganizationId: activeMembership?.organizationId ?? null,
       tokenHash,
       expiresAt,
       userAgent: req.get('user-agent') ?? null,
@@ -124,6 +195,7 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
     });
 
     await auditRepository.record({
+      organizationId: activeMembership?.organizationId ?? null,
       actorUserId: found.user.id,
       action: 'auth.login',
       resourceType: 'session',
@@ -133,8 +205,10 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
     setSessionCookie(res, rawToken, expiresAt);
 
     const payload = authSessionResponseSchema.parse({
-      user: found.user,
+      user: publicUser,
       expiresAt: expiresAt.toISOString(),
+      activeOrganization: activeMembership,
+      memberships: found.memberships,
     });
     res.status(200).json(payload);
   });
@@ -143,6 +217,7 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
     if (req.auth) {
       await authRepository.revokeSessionByTokenHash(req.auth.tokenHash);
       await auditRepository.record({
+        organizationId: req.auth.activeOrganizationId,
         actorUserId: req.auth.user.id,
         action: 'auth.logout',
         resourceType: 'session',
@@ -158,6 +233,8 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
     const payload = authSessionResponseSchema.parse({
       user: req.auth!.user,
       expiresAt: req.auth!.sessionExpiresAt,
+      activeOrganization: req.auth!.activeOrganization,
+      memberships: req.auth!.memberships,
     });
     res.status(200).json(payload);
   });

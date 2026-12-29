@@ -23,6 +23,7 @@ export interface AnalyticsRouterOptions {
 }
 
 function parseAnalyticsFilters(req: Request): NormalizedAnalyticsFilters {
+  const orgId = req.auth!.activeOrganizationId!;
   const q = req.query;
   const parsed = analyticsFilterQuerySchema.parse({
     dataScope: typeof q.dataScope === 'string' ? q.dataScope : undefined,
@@ -38,7 +39,7 @@ function parseAnalyticsFilters(req: Request): NormalizedAnalyticsFilters {
     procedureId: typeof q.procedureId === 'string' ? q.procedureId : undefined,
     granularity: typeof q.granularity === 'string' ? q.granularity : undefined,
   });
-  return normalizeAnalyticsFilters(parsed);
+  return normalizeAnalyticsFilters(orgId, parsed);
 }
 
 export function createAnalyticsRouter(options: AnalyticsRouterOptions): Router {

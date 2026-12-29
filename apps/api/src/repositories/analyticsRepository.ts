@@ -25,12 +25,16 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 
 export interface NormalizedAnalyticsFilters {
+  organizationId: string;
   applied: AnalyticsAppliedFilters;
   fromDate: Date | null;
   toDate: Date | null;
 }
 
-export function normalizeAnalyticsFilters(query: AnalyticsFilterQuery): NormalizedAnalyticsFilters {
+export function normalizeAnalyticsFilters(
+  organizationId: string,
+  query: AnalyticsFilterQuery,
+): NormalizedAnalyticsFilters {
   const fromDate = query.from
     ? new Date(query.from.length === 10 ? `${query.from}T00:00:00.000Z` : query.from)
     : null;
@@ -39,6 +43,7 @@ export function normalizeAnalyticsFilters(query: AnalyticsFilterQuery): Normaliz
     : null;
 
   return {
+    organizationId,
     applied: {
       dataScope: query.dataScope,
       from: query.from ?? null,
@@ -149,7 +154,9 @@ function bucketExpression(
 
 export class PrismaAnalyticsRepository implements AnalyticsRepository {
   private buildSessionWhere(filters: NormalizedAnalyticsFilters): Prisma.Sql {
-    const clauses: Prisma.Sql[] = [];
+    const clauses: Prisma.Sql[] = [
+      Prisma.sql`ts.organization_id = ${filters.organizationId}::uuid`,
+    ];
     const scopeClause = buildDataScopeClause('ts', filters.applied.dataScope);
     if (scopeClause) clauses.push(scopeClause);
     clauses.push(...buildDateClauses('ts', 'created_at', filters));
@@ -166,7 +173,9 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
   }
 
   private buildIncidentWhere(filters: NormalizedAnalyticsFilters): Prisma.Sql {
-    const clauses: Prisma.Sql[] = [];
+    const clauses: Prisma.Sql[] = [
+      Prisma.sql`inc.organization_id = ${filters.organizationId}::uuid`,
+    ];
     const scopeClause = buildDataScopeClause('inc', filters.applied.dataScope);
     if (scopeClause) clauses.push(scopeClause);
     clauses.push(...buildDateClauses('inc', 'created_at', filters));
@@ -193,7 +202,7 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
   }
 
   private buildProcedureWhere(filters: NormalizedAnalyticsFilters): Prisma.Sql {
-    const clauses: Prisma.Sql[] = [];
+    const clauses: Prisma.Sql[] = [Prisma.sql`p.organization_id = ${filters.organizationId}::uuid`];
     const scopeClause = buildDataScopeClause('p', filters.applied.dataScope);
     if (scopeClause) clauses.push(scopeClause);
     clauses.push(...buildDateClauses('p', 'created_at', filters));
@@ -208,6 +217,7 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
     filters: NormalizedAnalyticsFilters,
   ): Promise<BatteryAnalyticsResponse> {
     const baseClauses = [
+      Prisma.sql`bp.organization_id = ${filters.organizationId}::uuid`,
       ...buildDateClauses('bp', 'created_at', filters),
       ...buildBatteryClauses('bp', filters.applied),
     ];
@@ -635,7 +645,9 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
     const procWhere = this.buildProcedureWhere(filters);
     const sessionWhere = this.buildSessionWhere(filters);
 
-    const reviewClauses: Prisma.Sql[] = [];
+    const reviewClauses: Prisma.Sql[] = [
+      Prisma.sql`pr.organization_id = ${filters.organizationId}::uuid`,
+    ];
     const scopeClause = buildDataScopeClause('p', filters.applied.dataScope);
     if (scopeClause) reviewClauses.push(scopeClause);
     reviewClauses.push(...buildDateClauses('pr', 'created_at', filters));
@@ -921,7 +933,9 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
     const sessionWhere = this.buildSessionWhere(filters);
     const incidentWhere = this.buildIncidentWhere(filters);
 
-    const reviewClauses: Prisma.Sql[] = [];
+    const reviewClauses: Prisma.Sql[] = [
+      Prisma.sql`pr.organization_id = ${filters.organizationId}::uuid`,
+    ];
     const scopeClause = buildDataScopeClause('p', filters.applied.dataScope);
     if (scopeClause) reviewClauses.push(scopeClause);
     reviewClauses.push(...buildDateClauses('pr', 'created_at', filters));
@@ -1050,15 +1064,16 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
         this.getIncidentAnalytics(filters),
         this.getProcedureAnalytics(filters),
         prisma.$queryRaw<Array<{ manufacturer: string }>>(
-          Prisma.sql`SELECT DISTINCT manufacturer FROM battery_packs ORDER BY manufacturer ASC`,
+          Prisma.sql`SELECT DISTINCT manufacturer FROM battery_packs WHERE organization_id = ${filters.organizationId}::uuid ORDER BY manufacturer ASC`,
         ),
         prisma.$queryRaw<Array<{ chemistry: string }>>(
-          Prisma.sql`SELECT DISTINCT COALESCE(NULLIF(TRIM(chemistry), ''), 'Unspecified') AS chemistry FROM battery_packs ORDER BY chemistry ASC`,
+          Prisma.sql`SELECT DISTINCT COALESCE(NULLIF(TRIM(chemistry), ''), 'Unspecified') AS chemistry FROM battery_packs WHERE organization_id = ${filters.organizationId}::uuid ORDER BY chemistry ASC`,
         ),
         prisma.$queryRaw<Array<{ model_name: string }>>(
-          Prisma.sql`SELECT DISTINCT model_name FROM battery_packs ORDER BY model_name ASC`,
+          Prisma.sql`SELECT DISTINCT model_name FROM battery_packs WHERE organization_id = ${filters.organizationId}::uuid ORDER BY model_name ASC`,
         ),
         prisma.procedure.findMany({
+          where: { organizationId: filters.organizationId },
           select: { id: true, code: true, title: true, isDemo: true },
           orderBy: { code: 'asc' },
         }),

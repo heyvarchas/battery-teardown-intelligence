@@ -8,15 +8,20 @@ import { Prisma, type BatteryPack as PrismaBatteryPack } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 
 export interface BatteryRepository {
-  list(search?: string): Promise<BatteryPack[]>;
-  findById(id: string): Promise<BatteryPack | null>;
-  create(data: CreateBatteryPackData, actorUserId?: string | null): Promise<BatteryPack>;
+  list(organizationId: string, search?: string): Promise<BatteryPack[]>;
+  findById(organizationId: string, id: string): Promise<BatteryPack | null>;
+  create(
+    organizationId: string,
+    data: CreateBatteryPackData,
+    actorUserId?: string | null,
+  ): Promise<BatteryPack>;
   update(
+    organizationId: string,
     id: string,
     data: UpdateBatteryPackData,
     actorUserId?: string | null,
   ): Promise<BatteryPack | null>;
-  delete(id: string): Promise<boolean>;
+  delete(organizationId: string, id: string): Promise<boolean>;
 }
 
 function serializeBatteryPack(record: PrismaBatteryPack): BatteryPack {
@@ -43,15 +48,18 @@ function isRecordNotFoundError(error: unknown): boolean {
 }
 
 export class PrismaBatteryRepository implements BatteryRepository {
-  async list(search?: string): Promise<BatteryPack[]> {
-    const where: Prisma.BatteryPackWhereInput = search
-      ? {
-          OR: [
-            { manufacturer: { contains: search, mode: 'insensitive' } },
-            { modelName: { contains: search, mode: 'insensitive' } },
-          ],
-        }
-      : {};
+  async list(organizationId: string, search?: string): Promise<BatteryPack[]> {
+    const where: Prisma.BatteryPackWhereInput = {
+      organizationId,
+      ...(search
+        ? {
+            OR: [
+              { manufacturer: { contains: search, mode: 'insensitive' } },
+              { modelName: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
 
     const rows = await prisma.batteryPack.findMany({
       where,
@@ -61,14 +69,19 @@ export class PrismaBatteryRepository implements BatteryRepository {
     return rows.map(serializeBatteryPack);
   }
 
-  async findById(id: string): Promise<BatteryPack | null> {
-    const row = await prisma.batteryPack.findUnique({ where: { id } });
+  async findById(organizationId: string, id: string): Promise<BatteryPack | null> {
+    const row = await prisma.batteryPack.findFirst({ where: { id, organizationId } });
     return row ? serializeBatteryPack(row) : null;
   }
 
-  async create(data: CreateBatteryPackData, actorUserId?: string | null): Promise<BatteryPack> {
+  async create(
+    organizationId: string,
+    data: CreateBatteryPackData,
+    actorUserId?: string | null,
+  ): Promise<BatteryPack> {
     const row = await prisma.batteryPack.create({
       data: {
+        organizationId,
         manufacturer: data.manufacturer,
         modelName: data.modelName,
         chemistry: data.chemistry ?? null,
@@ -87,10 +100,19 @@ export class PrismaBatteryRepository implements BatteryRepository {
   }
 
   async update(
+    organizationId: string,
     id: string,
     data: UpdateBatteryPackData,
     actorUserId?: string | null,
   ): Promise<BatteryPack | null> {
+    const existing = await prisma.batteryPack.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return null;
+    }
+
     const updateData: Prisma.BatteryPackUpdateInput = {};
 
     if (data.manufacturer !== undefined) updateData.manufacturer = data.manufacturer;
@@ -108,7 +130,7 @@ export class PrismaBatteryRepository implements BatteryRepository {
 
     try {
       const row = await prisma.batteryPack.update({
-        where: { id },
+        where: { id_organizationId: { id, organizationId } },
         data: updateData,
       });
       return serializeBatteryPack(row);
@@ -120,9 +142,11 @@ export class PrismaBatteryRepository implements BatteryRepository {
     }
   }
 
-  async delete(id: string): Promise<boolean> {
+  async delete(organizationId: string, id: string): Promise<boolean> {
     try {
-      await prisma.batteryPack.delete({ where: { id } });
+      await prisma.batteryPack.delete({
+        where: { id_organizationId: { id, organizationId } },
+      });
       return true;
     } catch (error) {
       if (isRecordNotFoundError(error)) {

@@ -18,7 +18,7 @@ import {
 import { Router } from 'express';
 
 import { env } from '../config/env.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireActiveOrganization } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 import type { AuditRepository } from '../repositories/authRepository.js';
 import type {
@@ -210,8 +210,11 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
   const maxUploadBytes = options.maxUploadBytes ?? env.evidenceMaxFileSizeBytes;
   const getNow = options.now ?? (() => new Date());
 
-  // Streaming binary file upload (multipart/form-data)
-  router.post('/', requireAuth, async (req, res) => {
+  // Enforce active organization across all evidence routes
+  router.use(requireActiveOrganization);
+
+  router.post('/', async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const actor = req.auth!.user;
     if (!canUploadEvidence(actor)) {
       throw new AppError(
@@ -241,7 +244,6 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     const uploadedStorageKey = parsed.file.saved.storageKey;
 
     try {
-      // 1. Validate MIME type AND actual magic-byte file signature
       const sig = validateFileSignature(
         parsed.file.declaredMimeType,
         parsed.file.saved.headerSample,
@@ -251,7 +253,6 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
         throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', sig.reason);
       }
 
-      // 2. Validate form metadata fields
       const metadata = uploadEvidenceMetadataSchema.parse({
         evidenceCode: parsed.fields.evidenceCode,
         category: parsed.fields.category,
@@ -264,12 +265,11 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
       const now = getNow();
       const evidenceCode = metadata.evidenceCode ?? generateEvidenceCode(now);
 
-      const existingCode = await evidenceRepository.findByCode(evidenceCode);
+      const existingCode = await evidenceRepository.findByCode(orgId, evidenceCode);
       if (existingCode) {
         throw new AppError(409, 'CONFLICT', `Evidence code "${evidenceCode}" already exists.`);
       }
 
-      // 3. Validate optional initial relational association
       let initialAssociation:
         | { targetType: typeof metadata.targetType & string; targetId: string; targetLabel: string }
         | undefined;
@@ -277,6 +277,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
 
       if (metadata.targetType && metadata.targetId) {
         const target = await evidenceRepository.lookupTarget(
+          orgId,
           metadata.targetType,
           metadata.targetId,
         );
@@ -284,7 +285,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
           throw new AppError(
             404,
             'TARGET_NOT_FOUND',
-            `Associated ${metadata.targetType} "${metadata.targetId}" was not found.`,
+            `Associated ${metadata.targetType} "${metadata.targetId}" was not found in this organization.`,
           );
         }
         assertCanModifyTargetAssociation(actor, target);
@@ -304,6 +305,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
       );
 
       const created = await evidenceRepository.create({
+        organizationId: orgId,
         evidenceCode,
         originalFilename: safeOriginalFilename,
         storageKey: uploadedStorageKey,
@@ -319,6 +321,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
       });
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'evidence.uploaded',
         resourceType: 'evidence',
@@ -341,14 +344,13 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
 
       res.status(201).json(evidenceDetailSchema.parse(created.detail));
     } catch (error) {
-      // Never leave orphaned binary objects on disk if validation/auth/DB fails
       await evidenceStorage.deleteTemporaryObject(uploadedStorageKey);
       throw error;
     }
   });
 
-  // List evidence with filters (strictly filtered by per-record authorization)
-  router.get('/', requireAuth, async (req, res) => {
+  router.get('/', async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const actor = req.auth!.user;
     const q = req.query;
     const filter = listEvidenceQuerySchema.parse({
@@ -366,7 +368,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
         typeof q.procedureVersionId === 'string' ? q.procedureVersionId : undefined,
     });
 
-    const records = await evidenceRepository.list(filter);
+    const records = await evidenceRepository.list(orgId, filter);
     const authorized = records.filter((r) => canAccessEvidence(actor, r)).map((r) => r.detail);
 
     const payload = evidenceListResponseSchema.parse({
@@ -376,10 +378,10 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     res.status(200).json(payload);
   });
 
-  // Retrieve evidence metadata
-  router.get('/:id', requireAuth, async (req, res) => {
+  router.get('/:id', async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = evidenceIdParamSchema.parse(req.params);
-    const record = await evidenceRepository.findById(id);
+    const record = await evidenceRepository.findById(orgId, id);
     if (!record) {
       throw new AppError(404, 'NOT_FOUND', `Evidence "${id}" was not found.`);
     }
@@ -388,11 +390,11 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     res.status(200).json(evidenceDetailSchema.parse(record.detail));
   });
 
-  // Authorized streaming download / safe image preview with server-side SHA-256 verification
-  router.get('/:id/download', requireAuth, async (req, res) => {
+  router.get('/:id/download', async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = evidenceIdParamSchema.parse(req.params);
     const actor = req.auth!.user;
-    const record = await evidenceRepository.findById(id);
+    const record = await evidenceRepository.findById(orgId, id);
 
     if (!record) {
       throw new AppError(404, 'NOT_FOUND', `Evidence "${id}" was not found.`);
@@ -408,6 +410,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     if (!verified.ok) {
       const now = getNow();
       await evidenceRepository.recordEvent({
+        organizationId: orgId,
         evidenceId: id,
         eventType: 'INTEGRITY_FAILURE',
         description: `Integrity check failed during retrieval (${verified.reason}).`,
@@ -416,6 +419,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
         metadata: { reason: verified.reason },
       });
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'evidence.integrity_failure',
         resourceType: 'evidence',
@@ -437,6 +441,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
 
     const now = getNow();
     await evidenceRepository.recordEvent({
+      organizationId: orgId,
       evidenceId: id,
       eventType: 'DOWNLOADED',
       description: `Evidence retrieved (${disposition}).`,
@@ -445,6 +450,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
       metadata: { disposition },
     });
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'evidence.downloaded',
       resourceType: 'evidence',
@@ -471,13 +477,13 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     verified.stream.pipe(res);
   });
 
-  // Associate evidence with a validated relational record
-  router.post('/:id/associations', requireAuth, async (req, res) => {
+  router.post('/:id/associations', async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = evidenceIdParamSchema.parse(req.params);
     const body = createEvidenceAssociationSchema.parse(req.body);
     const actor = req.auth!.user;
 
-    const record = await evidenceRepository.findById(id);
+    const record = await evidenceRepository.findById(orgId, id);
     if (!record) {
       throw new AppError(404, 'NOT_FOUND', `Evidence "${id}" was not found.`);
     }
@@ -492,18 +498,19 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
       );
     }
 
-    const target = await evidenceRepository.lookupTarget(body.targetType, body.targetId);
+    const target = await evidenceRepository.lookupTarget(orgId, body.targetType, body.targetId);
     if (!target) {
       throw new AppError(
         404,
         'TARGET_NOT_FOUND',
-        `${body.targetType} "${body.targetId}" was not found.`,
+        `${body.targetType} "${body.targetId}" was not found in this organization.`,
       );
     }
 
     assertCanModifyTargetAssociation(actor, target);
 
     const updated = await evidenceRepository.addAssociation({
+      organizationId: orgId,
       evidenceId: id,
       targetType: target.targetType,
       targetId: target.targetId,
@@ -517,6 +524,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     }
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'evidence.associated',
       resourceType: 'evidence',
@@ -530,13 +538,13 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     res.status(201).json(evidenceDetailSchema.parse(updated.detail));
   });
 
-  // Remove an association without deleting the underlying evidence
-  router.delete('/:id/associations/:associationId', requireAuth, async (req, res) => {
+  router.delete('/:id/associations/:associationId', async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id, associationId } = evidenceAssociationParamsSchema.parse(req.params);
     const body = removeEvidenceAssociationSchema.parse(req.body ?? {});
     const actor = req.auth!.user;
 
-    const record = await evidenceRepository.findById(id);
+    const record = await evidenceRepository.findById(orgId, id);
     if (!record) {
       throw new AppError(404, 'NOT_FOUND', `Evidence "${id}" was not found.`);
     }
@@ -553,6 +561,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     }
 
     const target = await evidenceRepository.lookupTarget(
+      orgId,
       assocMeta.association.targetType,
       assocMeta.association.targetId,
     );
@@ -561,6 +570,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     }
 
     const removed = await evidenceRepository.removeAssociation({
+      organizationId: orgId,
       evidenceId: id,
       associationId,
       actorUserId: actor.id,
@@ -573,6 +583,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     }
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'evidence.association_removed',
       resourceType: 'evidence',
@@ -588,13 +599,13 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     res.status(200).json(evidenceDetailSchema.parse(removed.record.detail));
   });
 
-  // Archive evidence (preserves original file, hash, and audit history)
-  router.post('/:id/archive', requireAuth, async (req, res) => {
+  router.post('/:id/archive', async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = evidenceIdParamSchema.parse(req.params);
     const body = archiveEvidenceSchema.parse(req.body);
     const actor = req.auth!.user;
 
-    const record = await evidenceRepository.findById(id);
+    const record = await evidenceRepository.findById(orgId, id);
     if (!record) {
       throw new AppError(404, 'NOT_FOUND', `Evidence "${id}" was not found.`);
     }
@@ -619,6 +630,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     }
 
     const archived = await evidenceRepository.archive({
+      organizationId: orgId,
       evidenceId: id,
       actorUserId: actor.id,
       timestamp: getNow(),
@@ -630,6 +642,7 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     }
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'evidence.archived',
       resourceType: 'evidence',
@@ -640,17 +653,17 @@ export function createEvidenceRouter(options: EvidenceRouterOptions): Router {
     res.status(200).json(evidenceDetailSchema.parse(archived.detail));
   });
 
-  // Retrieve immutable evidence event & association history
-  router.get('/:id/history', requireAuth, async (req, res) => {
+  router.get('/:id/history', async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = evidenceIdParamSchema.parse(req.params);
-    const record = await evidenceRepository.findById(id);
+    const record = await evidenceRepository.findById(orgId, id);
     if (!record) {
       throw new AppError(404, 'NOT_FOUND', `Evidence "${id}" was not found.`);
     }
 
     assertEvidenceReadAccess(req.auth!.user, record);
 
-    const history = await evidenceRepository.getHistory(id);
+    const history = await evidenceRepository.getHistory(orgId, id);
     if (!history) {
       throw new AppError(404, 'NOT_FOUND', `Evidence "${id}" was not found.`);
     }

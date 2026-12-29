@@ -45,12 +45,13 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
     requireAuth,
     requirePermission('procedures:read_approved'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const search =
         typeof req.query.search === 'string' && req.query.search.trim().length > 0
           ? req.query.search.trim().slice(0, 120)
           : undefined;
 
-      const candidates = await procedureRepository.listApprovedCandidates(search);
+      const candidates = await procedureRepository.listApprovedCandidates(orgId, search);
       const verifiedItems: ApprovedProcedureView[] = [];
 
       for (const proc of candidates) {
@@ -61,8 +62,8 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
 
         const integrity = verifyApprovedVersionIntegrity(proc, active);
         if (!integrity.ok) {
-          // Fail closed: never expose corrupted or unverified procedures; log audit alert
           await auditRepository.record({
+            organizationId: orgId,
             actorUserId: req.auth!.user.id,
             action: 'procedure.integrity_failure',
             resourceType: 'procedure_version',
@@ -105,8 +106,9 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
     requireAuth,
     requirePermission('procedures:read_approved'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = procedureIdParamSchema.parse(req.params);
-      const procedure = await procedureRepository.findById(id);
+      const procedure = await procedureRepository.findById(orgId, id);
 
       if (!procedure || procedure.isArchived || !procedure.activeApprovedVersion) {
         throw new AppError(
@@ -120,6 +122,7 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
       const integrity = verifyApprovedVersionIntegrity(procedure, active);
       if (!integrity.ok) {
         await auditRepository.record({
+          organizationId: orgId,
           actorUserId: req.auth!.user.id,
           action: 'procedure.integrity_failure',
           resourceType: 'procedure_version',
@@ -164,8 +167,9 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
     requireAuth,
     requirePermission('procedures:review'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const actorId = req.auth!.user.id;
-      const records = await procedureRepository.listReviewQueue();
+      const records = await procedureRepository.listReviewQueue(orgId);
 
       const items = records.map((record) => ({
         procedure: record.procedure,
@@ -188,6 +192,7 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
   // =========================================================================
 
   router.get('/', requireAuth, requirePermission('procedures:read_all'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const query = listProceduresQuerySchema.parse({
       search: typeof req.query.search === 'string' ? req.query.search : undefined,
       status: typeof req.query.status === 'string' ? req.query.status : undefined,
@@ -195,7 +200,7 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
         typeof req.query.includeArchived === 'string' ? req.query.includeArchived : undefined,
     });
 
-    const items = await procedureRepository.list(query);
+    const items = await procedureRepository.list(orgId, query);
     const payload = procedureListResponseSchema.parse({
       items,
       total: items.length,
@@ -204,16 +209,17 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
   });
 
   router.post('/', requireAuth, requirePermission('procedures:draft_write'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const data = createProcedureSchema.parse(req.body);
     const actorId = req.auth!.user.id;
 
-    const existingCode = await procedureRepository.findByCode(data.code);
+    const existingCode = await procedureRepository.findByCode(orgId, data.code);
     if (existingCode) {
       throw new AppError(409, 'CONFLICT', `Procedure code "${data.code}" already exists.`);
     }
 
     if (data.batteryPackId) {
-      const exists = await procedureRepository.batteryPackExists(data.batteryPackId);
+      const exists = await procedureRepository.batteryPackExists(orgId, data.batteryPackId);
       if (!exists) {
         throw new AppError(
           400,
@@ -223,9 +229,10 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
       }
     }
 
-    const created = await procedureRepository.createProcedure(data, actorId);
+    const created = await procedureRepository.createProcedure(orgId, data, actorId);
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actorId,
       action: 'procedure.created',
       resourceType: 'procedure',
@@ -243,8 +250,9 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
   });
 
   router.get('/:id', requireAuth, requirePermission('procedures:read_all'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = procedureIdParamSchema.parse(req.params);
-    const procedure = await procedureRepository.findById(id);
+    const procedure = await procedureRepository.findById(orgId, id);
 
     if (!procedure) {
       throw new AppError(404, 'NOT_FOUND', `Procedure "${id}" was not found.`);
@@ -258,8 +266,9 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
     requireAuth,
     requirePermission('procedures:read_all'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = procedureIdParamSchema.parse(req.params);
-      const procedure = await procedureRepository.findById(id);
+      const procedure = await procedureRepository.findById(orgId, id);
 
       if (!procedure) {
         throw new AppError(404, 'NOT_FOUND', `Procedure "${id}" was not found.`);
@@ -279,11 +288,12 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
     requireAuth,
     requirePermission('procedures:draft_write'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = procedureIdParamSchema.parse(req.params);
       const data = createProcedureVersionSchema.parse(req.body);
       const actorId = req.auth!.user.id;
 
-      const procedure = await procedureRepository.findById(id);
+      const procedure = await procedureRepository.findById(orgId, id);
       if (!procedure) {
         throw new AppError(404, 'NOT_FOUND', `Procedure "${id}" was not found.`);
       }
@@ -295,12 +305,13 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
         );
       }
 
-      const updated = await procedureRepository.createNewVersion(id, data, actorId);
+      const updated = await procedureRepository.createNewVersion(orgId, id, data, actorId);
       if (!updated) {
         throw new AppError(404, 'NOT_FOUND', `Procedure "${id}" was not found.`);
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actorId,
         action: 'procedure.version_created',
         resourceType: 'procedure_version',
@@ -322,11 +333,12 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
     requireAuth,
     requirePermission('procedures:draft_write'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id, versionId } = procedureVersionParamsSchema.parse(req.params);
       const data = updateProcedureDraftSchema.parse(req.body);
       const actorId = req.auth!.user.id;
 
-      const procedure = await procedureRepository.findById(id);
+      const procedure = await procedureRepository.findById(orgId, id);
       if (!procedure) {
         throw new AppError(404, 'NOT_FOUND', `Procedure "${id}" was not found.`);
       }
@@ -347,7 +359,7 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
       }
 
       if (data.batteryPackId) {
-        const exists = await procedureRepository.batteryPackExists(data.batteryPackId);
+        const exists = await procedureRepository.batteryPackExists(orgId, data.batteryPackId);
         if (!exists) {
           throw new AppError(
             400,
@@ -369,12 +381,13 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
         );
       }
 
-      const updated = await procedureRepository.updateDraftVersion(id, versionId, data);
+      const updated = await procedureRepository.updateDraftVersion(orgId, id, versionId, data);
       if (!updated) {
         throw new AppError(404, 'NOT_FOUND', `Procedure version "${versionId}" was not found.`);
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actorId,
         action: 'procedure.version_updated',
         resourceType: 'procedure_version',
@@ -395,10 +408,11 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
     requireAuth,
     requirePermission('procedures:draft_write'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id, versionId } = procedureVersionParamsSchema.parse(req.params);
       const actorId = req.auth!.user.id;
 
-      const procedure = await procedureRepository.findById(id);
+      const procedure = await procedureRepository.findById(orgId, id);
       if (!procedure) {
         throw new AppError(404, 'NOT_FOUND', `Procedure "${id}" was not found.`);
       }
@@ -436,6 +450,7 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
 
       if (!verifyVersionHashIntegrity(version)) {
         await auditRepository.record({
+          organizationId: orgId,
           actorUserId: actorId,
           action: 'procedure.integrity_failure',
           resourceType: 'procedure_version',
@@ -449,12 +464,19 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
         );
       }
 
-      const updated = await procedureRepository.submitVersion(id, versionId, actorId, getNow());
+      const updated = await procedureRepository.submitVersion(
+        orgId,
+        id,
+        versionId,
+        actorId,
+        getNow(),
+      );
       if (!updated) {
         throw new AppError(404, 'NOT_FOUND', `Procedure version "${versionId}" was not found.`);
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actorId,
         action: 'procedure.version_submitted',
         resourceType: 'procedure_version',
@@ -474,11 +496,12 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
     requireAuth,
     requirePermission('procedures:review'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id, versionId } = procedureVersionParamsSchema.parse(req.params);
       const reviewInput = reviewProcedureVersionSchema.parse(req.body);
       const actor = req.auth!.user;
 
-      const procedure = await procedureRepository.findById(id);
+      const procedure = await procedureRepository.findById(orgId, id);
       if (!procedure) {
         throw new AppError(404, 'NOT_FOUND', `Procedure "${id}" was not found.`);
       }
@@ -498,7 +521,6 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
         );
       }
 
-      // Enforce separation of duties against both author and submitter
       assertCanReviewProcedure({
         actingUserId: actor.id,
         actingRoles: actor.roles,
@@ -526,6 +548,7 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
 
       if (!verifyVersionHashIntegrity(version)) {
         await auditRepository.record({
+          organizationId: orgId,
           actorUserId: actor.id,
           action: 'procedure.integrity_failure',
           resourceType: 'procedure_version',
@@ -540,6 +563,7 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
       }
 
       const updated = await procedureRepository.reviewVersion({
+        organizationId: orgId,
         procedureId: id,
         versionId,
         reviewerId: actor.id,
@@ -553,6 +577,7 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action:
           reviewInput.decision === 'APPROVED'
@@ -577,10 +602,11 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
     requireAuth,
     requirePermission('procedures:archive'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = procedureIdParamSchema.parse(req.params);
       const actorId = req.auth!.user.id;
 
-      const procedure = await procedureRepository.findById(id);
+      const procedure = await procedureRepository.findById(orgId, id);
       if (!procedure) {
         throw new AppError(404, 'NOT_FOUND', `Procedure "${id}" was not found.`);
       }
@@ -588,12 +614,13 @@ export function createProceduresRouter(options: ProceduresRouterOptions): Router
         throw new AppError(409, 'PROCEDURE_ARCHIVED', 'Procedure is already archived.');
       }
 
-      const updated = await procedureRepository.archiveProcedure(id, actorId, getNow());
+      const updated = await procedureRepository.archiveProcedure(orgId, id, actorId, getNow());
       if (!updated) {
         throw new AppError(404, 'NOT_FOUND', `Procedure "${id}" was not found.`);
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actorId,
         action: 'procedure.archived',
         resourceType: 'procedure',

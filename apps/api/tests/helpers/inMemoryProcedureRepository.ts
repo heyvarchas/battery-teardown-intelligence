@@ -22,6 +22,7 @@ import type { InMemoryAuthRepository, InMemoryBatteryRepository } from './inMemo
 
 export class InMemoryProcedureRepository implements ProcedureRepository {
   public readonly procedures = new Map<string, ProcedureDetail>();
+  public readonly orgByProcedureId = new Map<string, string>();
   private readonly authRepo: InMemoryAuthRepository;
   private readonly batteryRepo: InMemoryBatteryRepository;
 
@@ -52,8 +53,13 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
     return summary;
   }
 
-  async list(filter: ListProceduresFilter): Promise<ProcedureSummary[]> {
+  private isInOrg(procedureId: string, organizationId: string): boolean {
+    return this.orgByProcedureId.get(procedureId) === organizationId;
+  }
+
+  async list(organizationId: string, filter: ListProceduresFilter): Promise<ProcedureSummary[]> {
     const all = Array.from(this.procedures.values()).filter((p) => {
+      if (!this.isInOrg(p.id, organizationId)) return false;
       if (!filter.includeArchived && p.isArchived) return false;
       if (filter.status && !p.versions.some((v) => v.status === filter.status)) return false;
       if (filter.search) {
@@ -70,9 +76,13 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
     return all.map((p) => this.toSummary(p));
   }
 
-  async listApprovedCandidates(search?: string): Promise<ProcedureDetail[]> {
+  async listApprovedCandidates(
+    organizationId: string,
+    search?: string,
+  ): Promise<ProcedureDetail[]> {
     return Array.from(this.procedures.values())
       .filter((p) => {
+        if (!this.isInOrg(p.id, organizationId)) return false;
         if (p.isArchived) return false;
         if (!p.versions.some((v) => v.status === 'APPROVED')) return false;
         if (search) {
@@ -84,9 +94,10 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
       .map((p) => this.cloneDetail(p));
   }
 
-  async listReviewQueue(): Promise<ReviewQueueRecord[]> {
+  async listReviewQueue(organizationId: string): Promise<ReviewQueueRecord[]> {
     const queue: ReviewQueueRecord[] = [];
     for (const p of this.procedures.values()) {
+      if (!this.isInOrg(p.id, organizationId)) continue;
       if (p.isArchived) continue;
       for (const v of p.versions) {
         if (v.status === 'IN_REVIEW') {
@@ -107,29 +118,38 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
     return queue;
   }
 
-  async findById(id: string): Promise<ProcedureDetail | null> {
+  async findById(organizationId: string, id: string): Promise<ProcedureDetail | null> {
+    if (!this.isInOrg(id, organizationId)) return null;
     const p = this.procedures.get(id);
     return p ? this.cloneDetail(p) : null;
   }
 
-  async findByCode(code: string): Promise<{ id: string } | null> {
+  async findByCode(organizationId: string, code: string): Promise<{ id: string } | null> {
     for (const p of this.procedures.values()) {
-      if (p.code === code) return { id: p.id };
+      if (this.isInOrg(p.id, organizationId) && p.code === code) return { id: p.id };
     }
     return null;
   }
 
-  async batteryPackExists(id: string): Promise<boolean> {
-    return this.batteryRepo.records.has(id);
+  async batteryPackExists(organizationId: string, id: string): Promise<boolean> {
+    return (
+      this.batteryRepo.records.has(id) && this.batteryRepo.orgByBatteryId.get(id) === organizationId
+    );
   }
 
-  async createProcedure(data: CreateProcedureData, authorId: string): Promise<ProcedureDetail> {
+  async createProcedure(
+    organizationId: string,
+    data: CreateProcedureData,
+    authorId: string,
+  ): Promise<ProcedureDetail> {
     const now = new Date().toISOString();
     const procedureId = crypto.randomUUID();
     const author = this.getActor(authorId);
-    const battery = data.batteryPackId
-      ? (this.batteryRepo.records.get(data.batteryPackId) ?? null)
-      : null;
+    const battery =
+      data.batteryPackId &&
+      this.batteryRepo.orgByBatteryId.get(data.batteryPackId) === organizationId
+        ? (this.batteryRepo.records.get(data.batteryPackId) ?? null)
+        : null;
 
     const version: ProcedureVersion = {
       id: crypto.randomUUID(),
@@ -193,14 +213,17 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
     };
 
     this.procedures.set(procedureId, detail);
+    this.orgByProcedureId.set(procedureId, organizationId);
     return this.cloneDetail(detail);
   }
 
   async updateDraftVersion(
+    organizationId: string,
     procedureId: string,
     versionId: string,
     data: UpdateProcedureDraftData,
   ): Promise<ProcedureDetail | null> {
+    if (!this.isInOrg(procedureId, organizationId)) return null;
     const proc = this.procedures.get(procedureId);
     if (!proc) return null;
     const version = proc.versions.find((v) => v.id === versionId);
@@ -211,9 +234,11 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
     if (data.batteryModelLabel !== undefined) proc.batteryModelLabel = data.batteryModelLabel;
     if (data.batteryPackId !== undefined) {
       proc.batteryPackId = data.batteryPackId;
-      const b = data.batteryPackId
-        ? (this.batteryRepo.records.get(data.batteryPackId) ?? null)
-        : null;
+      const b =
+        data.batteryPackId &&
+        this.batteryRepo.orgByBatteryId.get(data.batteryPackId) === organizationId
+          ? (this.batteryRepo.records.get(data.batteryPackId) ?? null)
+          : null;
       proc.batteryPack = b
         ? { id: b.id, manufacturer: b.manufacturer, modelName: b.modelName, isDemo: b.isDemo }
         : null;
@@ -245,10 +270,12 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
   }
 
   async createNewVersion(
+    organizationId: string,
     procedureId: string,
     data: CreateProcedureVersionData,
     authorId: string,
   ): Promise<ProcedureDetail | null> {
+    if (!this.isInOrg(procedureId, organizationId)) return null;
     const proc = this.procedures.get(procedureId);
     if (!proc) return null;
     const nextNum = Math.max(0, ...proc.versions.map((v) => v.versionNumber)) + 1;
@@ -291,11 +318,13 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
   }
 
   async submitVersion(
+    organizationId: string,
     procedureId: string,
     versionId: string,
     submittedById: string,
     submittedAt: Date,
   ): Promise<ProcedureDetail | null> {
+    if (!this.isInOrg(procedureId, organizationId)) return null;
     const proc = this.procedures.get(procedureId);
     if (!proc) return null;
     const version = proc.versions.find((v) => v.id === versionId);
@@ -310,6 +339,7 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
   }
 
   async reviewVersion(params: {
+    organizationId: string;
     procedureId: string;
     versionId: string;
     reviewerId: string;
@@ -318,6 +348,7 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
     verifiedContentHash: string;
     reviewedAt: Date;
   }): Promise<ProcedureDetail | null> {
+    if (!this.isInOrg(params.procedureId, params.organizationId)) return null;
     const proc = this.procedures.get(params.procedureId);
     if (!proc) return null;
     const version = proc.versions.find((v) => v.id === params.versionId);
@@ -357,10 +388,12 @@ export class InMemoryProcedureRepository implements ProcedureRepository {
   }
 
   async archiveProcedure(
+    organizationId: string,
     procedureId: string,
     archivedById: string,
     archivedAt: Date,
   ): Promise<ProcedureDetail | null> {
+    if (!this.isInOrg(procedureId, organizationId)) return null;
     const proc = this.procedures.get(procedureId);
     if (!proc) return null;
     const ts = archivedAt.toISOString();

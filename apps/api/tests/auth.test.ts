@@ -18,10 +18,12 @@ import {
   InMemoryAuditRepository,
   InMemoryAuthRepository,
   InMemoryBatteryRepository,
+  InMemoryOrganizationRepository,
 } from './helpers/inMemoryStores.js';
 
 describe('Authentication, RBAC & Session Security', () => {
   const authRepository = new InMemoryAuthRepository();
+  const organizationRepository = new InMemoryOrganizationRepository(authRepository);
   const auditRepository = new InMemoryAuditRepository(authRepository);
   const batteryRepository = new InMemoryBatteryRepository();
 
@@ -31,6 +33,7 @@ describe('Authentication, RBAC & Session Security', () => {
   const app = createApp({
     batteryRepository,
     authRepository,
+    organizationRepository,
     auditRepository,
     now: () => new Date(currentTimeMs),
     sessionTtlMs,

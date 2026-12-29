@@ -19,10 +19,6 @@ import {
   type BatteryRepository,
 } from './repositories/batteryRepository.js';
 import {
-  defaultProcedureRepository,
-  type ProcedureRepository,
-} from './repositories/procedureRepository.js';
-import {
   defaultEvidenceRepository,
   type EvidenceRepository,
 } from './repositories/evidenceRepository.js';
@@ -30,6 +26,14 @@ import {
   defaultIncidentRepository,
   type IncidentRepository,
 } from './repositories/incidentRepository.js';
+import {
+  defaultOrganizationRepository,
+  type OrganizationRepository,
+} from './repositories/organizationRepository.js';
+import {
+  defaultProcedureRepository,
+  type ProcedureRepository,
+} from './repositories/procedureRepository.js';
 import {
   defaultSessionRepository,
   type SessionRepository,
@@ -41,6 +45,8 @@ import { createBatteriesRouter } from './routes/batteries.js';
 import { createEvidenceRouter } from './routes/evidence.js';
 import { healthRouter } from './routes/health.js';
 import { createIncidentsRouter } from './routes/incidents.js';
+import { createOrganizationsRouter } from './routes/organizations.js';
+import { createPlatformRouter } from './routes/platform.js';
 import { createProceduresRouter } from './routes/procedures.js';
 import { createSessionsRouter } from './routes/sessions.js';
 import { defaultEvidenceStorage, type EvidenceStorage } from './storage/evidenceStorage.js';
@@ -48,6 +54,7 @@ import { defaultEvidenceStorage, type EvidenceStorage } from './storage/evidence
 export interface CreateAppOptions {
   batteryRepository?: BatteryRepository;
   authRepository?: AuthRepository;
+  organizationRepository?: OrganizationRepository;
   auditRepository?: AuditRepository;
   procedureRepository?: ProcedureRepository;
   sessionRepository?: SessionRepository;
@@ -65,6 +72,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
   const batteryRepository = options.batteryRepository ?? defaultBatteryRepository;
   const authRepository = options.authRepository ?? defaultAuthRepository;
+  const organizationRepository = options.organizationRepository ?? defaultOrganizationRepository;
   const auditRepository = options.auditRepository ?? defaultAuditRepository;
   const procedureRepository = options.procedureRepository ?? defaultProcedureRepository;
   const sessionRepository = options.sessionRepository ?? defaultSessionRepository;
@@ -94,10 +102,29 @@ export function createApp(options: CreateAppOptions = {}): Express {
     '/api/auth',
     createAuthRouter({
       authRepository,
+      organizationRepository,
       auditRepository,
       now: options.now,
       sessionTtlMs: options.sessionTtlMs,
       authSecret: options.authSecret,
+    }),
+  );
+  app.use(
+    '/api/organizations',
+    createOrganizationsRouter({
+      authRepository,
+      organizationRepository,
+      auditRepository,
+      now: options.now,
+      authSecret: options.authSecret,
+    }),
+  );
+  app.use(
+    '/api/platform',
+    createPlatformRouter({
+      organizationRepository,
+      auditRepository,
+      now: options.now,
     }),
   );
   app.use('/api/admin', createAdminRouter({ authRepository, auditRepository }));

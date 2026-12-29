@@ -39,21 +39,24 @@ export interface ProcedureVersionEligibilityTarget {
 }
 
 export interface SessionRepository {
-  list(filter: ListSessionsFilter): Promise<TeardownSessionSummary[]>;
-  listAssignableOperators(): Promise<ActorSummary[]>;
-  findById(id: string): Promise<TeardownSessionDetail | null>;
-  findByCode(code: string): Promise<{ id: string } | null>;
+  list(organizationId: string, filter: ListSessionsFilter): Promise<TeardownSessionSummary[]>;
+  listAssignableOperators(organizationId: string): Promise<ActorSummary[]>;
+  findById(organizationId: string, id: string): Promise<TeardownSessionDetail | null>;
+  findByCode(organizationId: string, code: string): Promise<{ id: string } | null>;
   findProcedureVersionForEligibility(
+    organizationId: string,
     procedureVersionId: string,
   ): Promise<ProcedureVersionEligibilityTarget | null>;
-  batteryPackExists(id: string): Promise<boolean>;
-  isEligibleOperator(userId: string): Promise<boolean>;
+  batteryPackExists(organizationId: string, id: string): Promise<boolean>;
+  isEligibleOperator(organizationId: string, userId: string): Promise<boolean>;
   create(
+    organizationId: string,
     data: CreateTeardownSessionData,
     createdById: string,
     createdAt: Date,
   ): Promise<TeardownSessionDetail>;
   transitionStatus(params: {
+    organizationId: string;
     sessionId: string;
     expectedFrom: TeardownSessionStatus[];
     toStatus: TeardownSessionStatus;
@@ -65,12 +68,16 @@ export interface SessionRepository {
     cancellationReason?: string | null;
   }): Promise<TeardownSessionDetail | null>;
   addObservation(params: {
+    organizationId: string;
     sessionId: string;
     data: CreateSessionObservationData;
     recordedById: string;
     recordedAt: Date;
   }): Promise<SessionObservation | null>;
-  getHistory(sessionId: string): Promise<{
+  getHistory(
+    organizationId: string,
+    sessionId: string,
+  ): Promise<{
     events: SessionEvent[];
     observations: SessionObservation[];
   } | null>;
@@ -198,8 +205,12 @@ function toSummary(detail: TeardownSessionDetail): TeardownSessionSummary {
 }
 
 export class PrismaSessionRepository implements SessionRepository {
-  async list(filter: ListSessionsFilter): Promise<TeardownSessionSummary[]> {
+  async list(
+    organizationId: string,
+    filter: ListSessionsFilter,
+  ): Promise<TeardownSessionSummary[]> {
     const where: Prisma.TeardownSessionWhereInput = {
+      organizationId,
       ...(filter.status ? { status: filter.status as PrismaSessionStatus } : {}),
       ...(filter.assignedOperatorId ? { assignedOperatorId: filter.assignedOperatorId } : {}),
       ...(filter.search
@@ -238,43 +249,51 @@ export class PrismaSessionRepository implements SessionRepository {
     return rows.map((row) => toSummary(mapSessionDetail(row)));
   }
 
-  async listAssignableOperators(): Promise<ActorSummary[]> {
-    const rows = await prisma.user.findMany({
-      where: { isActive: true },
-      include: { roles: { select: { role: true } } },
-      orderBy: { displayName: 'asc' },
+  async listAssignableOperators(organizationId: string): Promise<ActorSummary[]> {
+    const rows = await prisma.organizationMembership.findMany({
+      where: {
+        organizationId,
+        status: 'ACTIVE',
+        user: { isActive: true },
+      },
+      include: {
+        user: { select: actorSelect },
+        roles: { select: { role: true } },
+      },
+      orderBy: { user: { displayName: 'asc' } },
     });
 
     return rows
-      .filter((u) =>
+      .filter((m) =>
         hasPermission(
-          u.roles.map((r) => r.role as Role),
+          m.roles.map((r) => r.role as Role),
           'sessions:execute',
         ),
       )
-      .map(mapActor);
+      .map((m) => mapActor(m.user));
   }
 
-  async findById(id: string): Promise<TeardownSessionDetail | null> {
-    const row = await prisma.teardownSession.findUnique({
-      where: { id },
+  async findById(organizationId: string, id: string): Promise<TeardownSessionDetail | null> {
+    const row = await prisma.teardownSession.findFirst({
+      where: { id, organizationId },
       include: sessionDetailInclude,
     });
     return row ? mapSessionDetail(row) : null;
   }
 
-  async findByCode(code: string): Promise<{ id: string } | null> {
+  async findByCode(organizationId: string, code: string): Promise<{ id: string } | null> {
     return prisma.teardownSession.findUnique({
-      where: { sessionCode: code },
+      where: { organizationId_sessionCode: { organizationId, sessionCode: code } },
       select: { id: true },
     });
   }
 
   async findProcedureVersionForEligibility(
+    organizationId: string,
     procedureVersionId: string,
   ): Promise<ProcedureVersionEligibilityTarget | null> {
-    const row = await prisma.procedureVersion.findUnique({
-      where: { id: procedureVersionId },
+    const row = await prisma.procedureVersion.findFirst({
+      where: { id: procedureVersionId, organizationId },
       include: {
         procedure: { select: { id: true, isArchived: true } },
         author: { select: actorSelect },
@@ -332,26 +351,33 @@ export class PrismaSessionRepository implements SessionRepository {
     };
   }
 
-  async batteryPackExists(id: string): Promise<boolean> {
-    const row = await prisma.batteryPack.findUnique({ where: { id }, select: { id: true } });
+  async batteryPackExists(organizationId: string, id: string): Promise<boolean> {
+    const row = await prisma.batteryPack.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
     return Boolean(row);
   }
 
-  async isEligibleOperator(userId: string): Promise<boolean> {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      include: { roles: { select: { role: true } } },
+  async isEligibleOperator(organizationId: string, userId: string): Promise<boolean> {
+    const membership = await prisma.organizationMembership.findUnique({
+      where: { organizationId_userId: { organizationId, userId } },
+      include: {
+        user: { select: { isActive: true } },
+        roles: { select: { role: true } },
+      },
     });
-    if (!user || !user.isActive) {
+    if (!membership || membership.status !== 'ACTIVE' || !membership.user.isActive) {
       return false;
     }
     return hasPermission(
-      user.roles.map((r) => r.role as Role),
+      membership.roles.map((r) => r.role as Role),
       'sessions:execute',
     );
   }
 
   async create(
+    organizationId: string,
     data: CreateTeardownSessionData,
     createdById: string,
     createdAt: Date,
@@ -359,6 +385,7 @@ export class PrismaSessionRepository implements SessionRepository {
     const created = await prisma.$transaction(async (tx) => {
       const session = await tx.teardownSession.create({
         data: {
+          organizationId,
           sessionCode: data.sessionCode,
           batteryPackId: data.batteryPackId,
           procedureVersionId: data.procedureVersionId,
@@ -388,6 +415,7 @@ export class PrismaSessionRepository implements SessionRepository {
   }
 
   async transitionStatus(params: {
+    organizationId: string;
     sessionId: string;
     expectedFrom: TeardownSessionStatus[];
     toStatus: TeardownSessionStatus;
@@ -399,8 +427,8 @@ export class PrismaSessionRepository implements SessionRepository {
     cancellationReason?: string | null;
   }): Promise<TeardownSessionDetail | null> {
     const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.teardownSession.findUnique({
-        where: { id: params.sessionId },
+      const existing = await tx.teardownSession.findFirst({
+        where: { id: params.sessionId, organizationId: params.organizationId },
         select: { id: true, status: true },
       });
       if (!existing) {
@@ -438,12 +466,15 @@ export class PrismaSessionRepository implements SessionRepository {
       }
 
       await tx.teardownSession.update({
-        where: { id: params.sessionId },
+        where: {
+          id_organizationId: { id: params.sessionId, organizationId: params.organizationId },
+        },
         data: updateData,
       });
 
       await tx.sessionEvent.create({
         data: {
+          organizationId: params.organizationId,
           sessionId: params.sessionId,
           eventType: params.eventType,
           fromStatus: existing.status,
@@ -455,7 +486,9 @@ export class PrismaSessionRepository implements SessionRepository {
       });
 
       return tx.teardownSession.findUnique({
-        where: { id: params.sessionId },
+        where: {
+          id_organizationId: { id: params.sessionId, organizationId: params.organizationId },
+        },
         include: sessionDetailInclude,
       });
     });
@@ -464,14 +497,22 @@ export class PrismaSessionRepository implements SessionRepository {
   }
 
   async addObservation(params: {
+    organizationId: string;
     sessionId: string;
     data: CreateSessionObservationData;
     recordedById: string;
     recordedAt: Date;
   }): Promise<SessionObservation | null> {
     const created = await prisma.$transaction(async (tx) => {
+      const existing = await tx.teardownSession.findFirst({
+        where: { id: params.sessionId, organizationId: params.organizationId },
+        select: { id: true },
+      });
+      if (!existing) return null;
+
       const obs = await tx.sessionObservation.create({
         data: {
+          organizationId: params.organizationId,
           sessionId: params.sessionId,
           observationType: params.data.observationType as PrismaObservationType,
           description: params.data.description,
@@ -485,6 +526,7 @@ export class PrismaSessionRepository implements SessionRepository {
 
       await tx.sessionEvent.create({
         data: {
+          organizationId: params.organizationId,
           sessionId: params.sessionId,
           eventType: 'OBSERVATION_RECORDED',
           fromStatus: null,
@@ -496,22 +538,27 @@ export class PrismaSessionRepository implements SessionRepository {
       });
 
       await tx.teardownSession.update({
-        where: { id: params.sessionId },
+        where: {
+          id_organizationId: { id: params.sessionId, organizationId: params.organizationId },
+        },
         data: { updatedAt: params.recordedAt },
       });
 
       return obs;
     });
 
-    return mapObservation(created);
+    return created ? mapObservation(created) : null;
   }
 
-  async getHistory(sessionId: string): Promise<{
+  async getHistory(
+    organizationId: string,
+    sessionId: string,
+  ): Promise<{
     events: SessionEvent[];
     observations: SessionObservation[];
   } | null> {
-    const session = await prisma.teardownSession.findUnique({
-      where: { id: sessionId },
+    const session = await prisma.teardownSession.findFirst({
+      where: { id: sessionId, organizationId },
       select: {
         id: true,
         events: {

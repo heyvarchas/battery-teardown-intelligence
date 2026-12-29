@@ -63,6 +63,7 @@ export interface ListEvidenceFilter {
 }
 
 export interface CreateEvidenceRecordInput {
+  organizationId: string;
   evidenceCode: string;
   originalFilename: string;
   storageKey: string;
@@ -82,15 +83,17 @@ export interface CreateEvidenceRecordInput {
 }
 
 export interface EvidenceRepository {
-  list(filter: ListEvidenceFilter): Promise<EvidenceRecordWithMeta[]>;
-  findById(id: string): Promise<EvidenceRecordWithMeta | null>;
-  findByCode(code: string): Promise<{ id: string } | null>;
+  list(organizationId: string, filter: ListEvidenceFilter): Promise<EvidenceRecordWithMeta[]>;
+  findById(organizationId: string, id: string): Promise<EvidenceRecordWithMeta | null>;
+  findByCode(organizationId: string, code: string): Promise<{ id: string } | null>;
   lookupTarget(
+    organizationId: string,
     targetType: EvidenceTargetType,
     targetId: string,
   ): Promise<EvidenceTargetLookup | null>;
   create(input: CreateEvidenceRecordInput): Promise<EvidenceRecordWithMeta>;
   addAssociation(params: {
+    organizationId: string;
     evidenceId: string;
     targetType: EvidenceTargetType;
     targetId: string;
@@ -99,6 +102,7 @@ export interface EvidenceRepository {
     timestamp: Date;
   }): Promise<EvidenceRecordWithMeta | null>;
   removeAssociation(params: {
+    organizationId: string;
     evidenceId: string;
     associationId: string;
     actorUserId: string;
@@ -106,12 +110,14 @@ export interface EvidenceRepository {
     reason?: string | null;
   }): Promise<{ record: EvidenceRecordWithMeta; removedAssociation: EvidenceAssociation } | null>;
   archive(params: {
+    organizationId: string;
     evidenceId: string;
     actorUserId: string;
     timestamp: Date;
     reason: string;
   }): Promise<EvidenceRecordWithMeta | null>;
   recordEvent(params: {
+    organizationId: string;
     evidenceId: string;
     eventType: string;
     description: string;
@@ -119,7 +125,10 @@ export interface EvidenceRepository {
     timestamp: Date;
     metadata?: Record<string, unknown> | null;
   }): Promise<void>;
-  getHistory(evidenceId: string): Promise<{
+  getHistory(
+    organizationId: string,
+    evidenceId: string,
+  ): Promise<{
     events: EvidenceEvent[];
     associations: EvidenceAssociation[];
   } | null>;
@@ -318,8 +327,11 @@ function buildTargetFkData(targetType: EvidenceTargetType, targetId: string) {
 }
 
 export class PrismaEvidenceRepository implements EvidenceRepository {
-  async list(filter: ListEvidenceFilter): Promise<EvidenceRecordWithMeta[]> {
-    const andConditions: Prisma.EvidenceWhereInput[] = [];
+  async list(
+    organizationId: string,
+    filter: ListEvidenceFilter,
+  ): Promise<EvidenceRecordWithMeta[]> {
+    const andConditions: Prisma.EvidenceWhereInput[] = [{ organizationId }];
 
     if (filter.category) {
       andConditions.push({ category: filter.category as PrismaEvidenceCategory });
@@ -381,28 +393,29 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
     return rows.map(mapEvidenceRow);
   }
 
-  async findById(id: string): Promise<EvidenceRecordWithMeta | null> {
-    const row = await prisma.evidence.findUnique({
-      where: { id },
+  async findById(organizationId: string, id: string): Promise<EvidenceRecordWithMeta | null> {
+    const row = await prisma.evidence.findFirst({
+      where: { id, organizationId },
       include: evidenceInclude,
     });
     return row ? mapEvidenceRow(row) : null;
   }
 
-  async findByCode(code: string): Promise<{ id: string } | null> {
+  async findByCode(organizationId: string, code: string): Promise<{ id: string } | null> {
     return prisma.evidence.findUnique({
-      where: { evidenceCode: code },
+      where: { organizationId_evidenceCode: { organizationId, evidenceCode: code } },
       select: { id: true },
     });
   }
 
   async lookupTarget(
+    organizationId: string,
     targetType: EvidenceTargetType,
     targetId: string,
   ): Promise<EvidenceTargetLookup | null> {
     if (targetType === 'BATTERY_PACK') {
-      const b = await prisma.batteryPack.findUnique({
-        where: { id: targetId },
+      const b = await prisma.batteryPack.findFirst({
+        where: { id: targetId, organizationId },
         select: { id: true, manufacturer: true, modelName: true, isDemo: true },
       });
       return b
@@ -416,8 +429,8 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
     }
 
     if (targetType === 'TEARDOWN_SESSION') {
-      const s = await prisma.teardownSession.findUnique({
-        where: { id: targetId },
+      const s = await prisma.teardownSession.findFirst({
+        where: { id: targetId, organizationId },
         select: { id: true, sessionCode: true, assignedOperatorId: true, isDemo: true },
       });
       return s
@@ -432,8 +445,8 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
     }
 
     if (targetType === 'SESSION_OBSERVATION') {
-      const o = await prisma.sessionObservation.findUnique({
-        where: { id: targetId },
+      const o = await prisma.sessionObservation.findFirst({
+        where: { id: targetId, organizationId },
         select: {
           id: true,
           observationType: true,
@@ -452,8 +465,8 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
     }
 
     if (targetType === 'INCIDENT') {
-      const inc = await prisma.incident.findUnique({
-        where: { id: targetId },
+      const inc = await prisma.incident.findFirst({
+        where: { id: targetId, organizationId },
         select: {
           id: true,
           incidentCode: true,
@@ -478,8 +491,8 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
     }
 
     if (targetType === 'PROCEDURE') {
-      const p = await prisma.procedure.findUnique({
-        where: { id: targetId },
+      const p = await prisma.procedure.findFirst({
+        where: { id: targetId, organizationId },
         select: { id: true, code: true, title: true, isDemo: true, isArchived: true },
       });
       return p
@@ -493,8 +506,8 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
         : null;
     }
 
-    const pv = await prisma.procedureVersion.findUnique({
-      where: { id: targetId },
+    const pv = await prisma.procedureVersion.findFirst({
+      where: { id: targetId, organizationId },
       select: {
         id: true,
         versionNumber: true,
@@ -518,6 +531,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
     const created = await prisma.$transaction(async (tx) => {
       const ev = await tx.evidence.create({
         data: {
+          organizationId: input.organizationId,
           evidenceCode: input.evidenceCode,
           originalFilename: input.originalFilename,
           storageKey: input.storageKey,
@@ -588,6 +602,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
   }
 
   async addAssociation(params: {
+    organizationId: string;
     evidenceId: string;
     targetType: EvidenceTargetType;
     targetId: string;
@@ -596,8 +611,8 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
     timestamp: Date;
   }): Promise<EvidenceRecordWithMeta | null> {
     const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.evidence.findUnique({
-        where: { id: params.evidenceId },
+      const existing = await tx.evidence.findFirst({
+        where: { id: params.evidenceId, organizationId: params.organizationId },
         select: { id: true, storageStatus: true },
       });
       if (!existing || existing.storageStatus !== 'ACTIVE') {
@@ -607,6 +622,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
       const fkData = buildTargetFkData(params.targetType, params.targetId);
       const duplicate = await tx.evidenceAssociation.findFirst({
         where: {
+          organizationId: params.organizationId,
           evidenceId: params.evidenceId,
           targetType: params.targetType as PrismaEvidenceTargetType,
           removedAt: null,
@@ -616,13 +632,16 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
       });
       if (duplicate) {
         return tx.evidence.findUnique({
-          where: { id: params.evidenceId },
+          where: {
+            id_organizationId: { id: params.evidenceId, organizationId: params.organizationId },
+          },
           include: evidenceInclude,
         });
       }
 
       await tx.evidenceAssociation.create({
         data: {
+          organizationId: params.organizationId,
           evidenceId: params.evidenceId,
           targetType: params.targetType as PrismaEvidenceTargetType,
           ...fkData,
@@ -633,6 +652,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
 
       await tx.evidenceEvent.create({
         data: {
+          organizationId: params.organizationId,
           evidenceId: params.evidenceId,
           eventType: 'ASSOCIATED',
           description: `Associated with ${params.targetType}: ${params.targetLabel}.`,
@@ -646,12 +666,16 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
       });
 
       await tx.evidence.update({
-        where: { id: params.evidenceId },
+        where: {
+          id_organizationId: { id: params.evidenceId, organizationId: params.organizationId },
+        },
         data: { updatedAt: params.timestamp },
       });
 
       return tx.evidence.findUnique({
-        where: { id: params.evidenceId },
+        where: {
+          id_organizationId: { id: params.evidenceId, organizationId: params.organizationId },
+        },
         include: evidenceInclude,
       });
     });
@@ -660,6 +684,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
   }
 
   async removeAssociation(params: {
+    organizationId: string;
     evidenceId: string;
     associationId: string;
     actorUserId: string;
@@ -671,6 +696,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
         where: {
           id: params.associationId,
           evidenceId: params.evidenceId,
+          organizationId: params.organizationId,
           removedAt: null,
         },
         include: associationInclude,
@@ -693,6 +719,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
 
       await tx.evidenceEvent.create({
         data: {
+          organizationId: params.organizationId,
           evidenceId: params.evidenceId,
           eventType: 'ASSOCIATION_REMOVED',
           description: params.reason
@@ -710,12 +737,16 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
       });
 
       await tx.evidence.update({
-        where: { id: params.evidenceId },
+        where: {
+          id_organizationId: { id: params.evidenceId, organizationId: params.organizationId },
+        },
         data: { updatedAt: params.timestamp },
       });
 
       const fresh = await tx.evidence.findUnique({
-        where: { id: params.evidenceId },
+        where: {
+          id_organizationId: { id: params.evidenceId, organizationId: params.organizationId },
+        },
         include: evidenceInclude,
       });
 
@@ -726,14 +757,15 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
   }
 
   async archive(params: {
+    organizationId: string;
     evidenceId: string;
     actorUserId: string;
     timestamp: Date;
     reason: string;
   }): Promise<EvidenceRecordWithMeta | null> {
     const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.evidence.findUnique({
-        where: { id: params.evidenceId },
+      const existing = await tx.evidence.findFirst({
+        where: { id: params.evidenceId, organizationId: params.organizationId },
         select: { id: true, storageStatus: true },
       });
       if (!existing || existing.storageStatus === 'ARCHIVED') {
@@ -741,7 +773,9 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
       }
 
       await tx.evidence.update({
-        where: { id: params.evidenceId },
+        where: {
+          id_organizationId: { id: params.evidenceId, organizationId: params.organizationId },
+        },
         data: {
           storageStatus: 'ARCHIVED',
           archivedAt: params.timestamp,
@@ -753,6 +787,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
 
       await tx.evidenceEvent.create({
         data: {
+          organizationId: params.organizationId,
           evidenceId: params.evidenceId,
           eventType: 'ARCHIVED',
           description: `Evidence archived: ${params.reason}`,
@@ -763,7 +798,9 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
       });
 
       return tx.evidence.findUnique({
-        where: { id: params.evidenceId },
+        where: {
+          id_organizationId: { id: params.evidenceId, organizationId: params.organizationId },
+        },
         include: evidenceInclude,
       });
     });
@@ -772,6 +809,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
   }
 
   async recordEvent(params: {
+    organizationId: string;
     evidenceId: string;
     eventType: string;
     description: string;
@@ -781,6 +819,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
   }): Promise<void> {
     await prisma.evidenceEvent.create({
       data: {
+        organizationId: params.organizationId,
         evidenceId: params.evidenceId,
         eventType: params.eventType,
         description: params.description,
@@ -791,12 +830,15 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
     });
   }
 
-  async getHistory(evidenceId: string): Promise<{
+  async getHistory(
+    organizationId: string,
+    evidenceId: string,
+  ): Promise<{
     events: EvidenceEvent[];
     associations: EvidenceAssociation[];
   } | null> {
-    const row = await prisma.evidence.findUnique({
-      where: { id: evidenceId },
+    const row = await prisma.evidence.findFirst({
+      where: { id: evidenceId, organizationId },
       select: {
         id: true,
         events: {

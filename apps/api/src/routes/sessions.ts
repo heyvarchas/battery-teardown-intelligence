@@ -17,7 +17,7 @@ import {
 } from '@battery-teardown/shared';
 import { Router } from 'express';
 
-import { requireAuth, requirePermission } from '../middleware/auth.js';
+import { requireActiveOrganization, requireAuth, requirePermission } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { verifyApprovedVersionIntegrity } from '../procedures/integrity.js';
 import type { AuditRepository } from '../repositories/authRepository.js';
@@ -54,9 +54,9 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
   const { sessionRepository, auditRepository } = options;
   const getNow = options.now ?? (() => new Date());
 
-  // List assignable operators for Supervisors/Admins
-  router.get('/operators', requireAuth, requirePermission('sessions:manage'), async (_req, res) => {
-    const items = await sessionRepository.listAssignableOperators();
+  router.get('/operators', requireAuth, requirePermission('sessions:manage'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
+    const items = await sessionRepository.listAssignableOperators(orgId);
     const payload = sessionOperatorsResponseSchema.parse({
       items,
       total: items.length,
@@ -64,8 +64,8 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     res.status(200).json(payload);
   });
 
-  // List sessions (Supervisors/Admins see all; Technicians see only assigned sessions)
-  router.get('/', requireAuth, async (req, res) => {
+  router.get('/', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const user = req.auth!.user;
     const isManager = hasPermission(user.roles, 'sessions:manage');
     const isExecutor = hasPermission(user.roles, 'sessions:execute');
@@ -79,7 +79,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       status: typeof req.query.status === 'string' ? req.query.status : undefined,
     });
 
-    const items = await sessionRepository.list({
+    const items = await sessionRepository.list(orgId, {
       search: query.search,
       status: query.status,
       ...(isManager ? {} : { assignedOperatorId: user.id }),
@@ -92,42 +92,46 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     res.status(200).json(payload);
   });
 
-  // Create a PLANNED session (Supervisors / Admins only)
   router.post('/', requireAuth, requirePermission('sessions:manage'), async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const data = createTeardownSessionSchema.parse(req.body);
     const actor = req.auth!.user;
 
-    const existingCode = await sessionRepository.findByCode(data.sessionCode);
+    const existingCode = await sessionRepository.findByCode(orgId, data.sessionCode);
     if (existingCode) {
       throw new AppError(409, 'CONFLICT', `Session code "${data.sessionCode}" already exists.`);
     }
 
-    const batteryExists = await sessionRepository.batteryPackExists(data.batteryPackId);
+    const batteryExists = await sessionRepository.batteryPackExists(orgId, data.batteryPackId);
     if (!batteryExists) {
       throw new AppError(
         400,
         'INVALID_BATTERY_PACK',
-        `Battery pack "${data.batteryPackId}" does not exist.`,
+        `Battery pack "${data.batteryPackId}" does not exist in this organization.`,
       );
     }
 
-    const operatorEligible = await sessionRepository.isEligibleOperator(data.assignedOperatorId);
+    const operatorEligible = await sessionRepository.isEligibleOperator(
+      orgId,
+      data.assignedOperatorId,
+    );
     if (!operatorEligible) {
       throw new AppError(
         400,
         'INVALID_OPERATOR',
-        'Assigned operator must be an active user authorized to execute teardown sessions.',
+        'Assigned operator must be an active member of this organization authorized to execute teardown sessions.',
       );
     }
 
     const target = await sessionRepository.findProcedureVersionForEligibility(
+      orgId,
       data.procedureVersionId,
     );
     if (!target) {
       throw new AppError(
         400,
         'INVALID_PROCEDURE_VERSION',
-        `Procedure version "${data.procedureVersionId}" was not found.`,
+        `Procedure version "${data.procedureVersionId}" was not found in this organization.`,
       );
     }
 
@@ -135,6 +139,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     if (!integrity.ok) {
       if (integrity.reason.includes('hash') || integrity.reason.includes('digest')) {
         await auditRepository.record({
+          organizationId: orgId,
           actorUserId: actor.id,
           action: 'procedure.integrity_failure',
           resourceType: 'procedure_version',
@@ -155,9 +160,10 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       );
     }
 
-    const created = await sessionRepository.create(data, actor.id, getNow());
+    const created = await sessionRepository.create(orgId, data, actor.id, getNow());
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'session.created',
       resourceType: 'teardown_session',
@@ -174,10 +180,10 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     res.status(201).json(teardownSessionDetailSchema.parse(created));
   });
 
-  // Get session detail
-  router.get('/:id', requireAuth, async (req, res) => {
+  router.get('/:id', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = sessionIdParamSchema.parse(req.params);
-    const session = await sessionRepository.findById(id);
+    const session = await sessionRepository.findById(orgId, id);
 
     if (!session) {
       throw new AppError(404, 'NOT_FOUND', `Teardown session "${id}" was not found.`);
@@ -187,10 +193,10 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     res.status(200).json(teardownSessionDetailSchema.parse(session));
   });
 
-  // Get session lifecycle history & observations
-  router.get('/:id/history', requireAuth, async (req, res) => {
+  router.get('/:id/history', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = sessionIdParamSchema.parse(req.params);
-    const session = await sessionRepository.findById(id);
+    const session = await sessionRepository.findById(orgId, id);
 
     if (!session) {
       throw new AppError(404, 'NOT_FOUND', `Teardown session "${id}" was not found.`);
@@ -198,7 +204,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
 
     assertSessionAccess(req.auth!.user, session);
 
-    const history = await sessionRepository.getHistory(id);
+    const history = await sessionRepository.getHistory(orgId, id);
     if (!history) {
       throw new AppError(404, 'NOT_FOUND', `Teardown session "${id}" was not found.`);
     }
@@ -211,13 +217,13 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     res.status(200).json(payload);
   });
 
-  // Start session (PLANNED -> IN_PROGRESS) — re-verifies procedure eligibility & integrity
-  router.post('/:id/start', requireAuth, async (req, res) => {
+  router.post('/:id/start', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = sessionIdParamSchema.parse(req.params);
     const body = sessionTransitionNotesSchema.parse(req.body ?? {});
     const actor = req.auth!.user;
 
-    const session = await sessionRepository.findById(id);
+    const session = await sessionRepository.findById(orgId, id);
     if (!session) {
       throw new AppError(404, 'NOT_FOUND', `Teardown session "${id}" was not found.`);
     }
@@ -232,8 +238,8 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       );
     }
 
-    // Re-check procedure version eligibility right before start (fail closed!)
     const target = await sessionRepository.findProcedureVersionForEligibility(
+      orgId,
       session.procedureVersionId,
     );
     if (!target) {
@@ -247,6 +253,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     const integrity = verifyApprovedVersionIntegrity(target.procedure, target.version);
     if (!integrity.ok) {
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'session.start_blocked_procedure_ineligible',
         resourceType: 'teardown_session',
@@ -273,6 +280,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     }
 
     const updated = await sessionRepository.transitionStatus({
+      organizationId: orgId,
       sessionId: id,
       expectedFrom: ['PLANNED'],
       toStatus: 'IN_PROGRESS',
@@ -287,6 +295,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     }
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'session.started',
       resourceType: 'teardown_session',
@@ -297,13 +306,13 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     res.status(200).json(teardownSessionDetailSchema.parse(updated));
   });
 
-  // Pause session (IN_PROGRESS -> PAUSED)
-  router.post('/:id/pause', requireAuth, async (req, res) => {
+  router.post('/:id/pause', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = sessionIdParamSchema.parse(req.params);
     const body = sessionTransitionNotesSchema.parse(req.body ?? {});
     const actor = req.auth!.user;
 
-    const session = await sessionRepository.findById(id);
+    const session = await sessionRepository.findById(orgId, id);
     if (!session) {
       throw new AppError(404, 'NOT_FOUND', `Teardown session "${id}" was not found.`);
     }
@@ -319,6 +328,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     }
 
     const updated = await sessionRepository.transitionStatus({
+      organizationId: orgId,
       sessionId: id,
       expectedFrom: ['IN_PROGRESS'],
       toStatus: 'PAUSED',
@@ -333,6 +343,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     }
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'session.paused',
       resourceType: 'teardown_session',
@@ -342,13 +353,13 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     res.status(200).json(teardownSessionDetailSchema.parse(updated));
   });
 
-  // Resume session (PAUSED -> IN_PROGRESS)
-  router.post('/:id/resume', requireAuth, async (req, res) => {
+  router.post('/:id/resume', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = sessionIdParamSchema.parse(req.params);
     const body = sessionTransitionNotesSchema.parse(req.body ?? {});
     const actor = req.auth!.user;
 
-    const session = await sessionRepository.findById(id);
+    const session = await sessionRepository.findById(orgId, id);
     if (!session) {
       throw new AppError(404, 'NOT_FOUND', `Teardown session "${id}" was not found.`);
     }
@@ -364,6 +375,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     }
 
     const updated = await sessionRepository.transitionStatus({
+      organizationId: orgId,
       sessionId: id,
       expectedFrom: ['PAUSED'],
       toStatus: 'IN_PROGRESS',
@@ -378,6 +390,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     }
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'session.resumed',
       resourceType: 'teardown_session',
@@ -387,13 +400,13 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     res.status(200).json(teardownSessionDetailSchema.parse(updated));
   });
 
-  // Complete session (IN_PROGRESS -> COMPLETED)
-  router.post('/:id/complete', requireAuth, async (req, res) => {
+  router.post('/:id/complete', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = sessionIdParamSchema.parse(req.params);
     const body = completeSessionSchema.parse(req.body ?? {});
     const actor = req.auth!.user;
 
-    const session = await sessionRepository.findById(id);
+    const session = await sessionRepository.findById(orgId, id);
     if (!session) {
       throw new AppError(404, 'NOT_FOUND', `Teardown session "${id}" was not found.`);
     }
@@ -409,6 +422,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     }
 
     const updated = await sessionRepository.transitionStatus({
+      organizationId: orgId,
       sessionId: id,
       expectedFrom: ['IN_PROGRESS'],
       toStatus: 'COMPLETED',
@@ -423,6 +437,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     }
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'session.completed',
       resourceType: 'teardown_session',
@@ -436,17 +451,17 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     res.status(200).json(teardownSessionDetailSchema.parse(updated));
   });
 
-  // Cancel session (PLANNED | IN_PROGRESS | PAUSED -> CANCELLED) — Supervisors / Admins only
   router.post(
     '/:id/cancel',
     requireAuth,
     requirePermission('sessions:manage'),
     async (req, res) => {
+      const orgId = req.auth!.activeOrganizationId!;
       const { id } = sessionIdParamSchema.parse(req.params);
       const body = cancelSessionSchema.parse(req.body);
       const actor = req.auth!.user;
 
-      const session = await sessionRepository.findById(id);
+      const session = await sessionRepository.findById(orgId, id);
       if (!session) {
         throw new AppError(404, 'NOT_FOUND', `Teardown session "${id}" was not found.`);
       }
@@ -460,6 +475,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       }
 
       const updated = await sessionRepository.transitionStatus({
+        organizationId: orgId,
         sessionId: id,
         expectedFrom: ['PLANNED', 'IN_PROGRESS', 'PAUSED'],
         toStatus: 'CANCELLED',
@@ -474,6 +490,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
       }
 
       await auditRepository.record({
+        organizationId: orgId,
         actorUserId: actor.id,
         action: 'session.cancelled',
         resourceType: 'teardown_session',
@@ -485,13 +502,13 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     },
   );
 
-  // Append-only observation recording (IN_PROGRESS | PAUSED only)
-  router.post('/:id/observations', requireAuth, async (req, res) => {
+  router.post('/:id/observations', requireActiveOrganization, async (req, res) => {
+    const orgId = req.auth!.activeOrganizationId!;
     const { id } = sessionIdParamSchema.parse(req.params);
     const data = createSessionObservationSchema.parse(req.body);
     const actor = req.auth!.user;
 
-    const session = await sessionRepository.findById(id);
+    const session = await sessionRepository.findById(orgId, id);
     if (!session) {
       throw new AppError(404, 'NOT_FOUND', `Teardown session "${id}" was not found.`);
     }
@@ -507,6 +524,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     }
 
     const observation = await sessionRepository.addObservation({
+      organizationId: orgId,
       sessionId: id,
       data,
       recordedById: actor.id,
@@ -518,6 +536,7 @@ export function createSessionsRouter(options: SessionsRouterOptions): Router {
     }
 
     await auditRepository.record({
+      organizationId: orgId,
       actorUserId: actor.id,
       action: 'session.observation_recorded',
       resourceType: 'session_observation',

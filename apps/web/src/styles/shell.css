@@ -242,6 +242,100 @@
   box-shadow: var(--shadow-popover);
 }
 
+.os-org-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 2rem;
+  max-inline-size: 13.5rem;
+  padding-inline: 0.55rem;
+  background-color: var(--color-window-bg);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-olive);
+  border-radius: var(--radius-btn);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.os-org-trigger:hover {
+  background-color: var(--color-titlebar-bg);
+  border-color: var(--color-border-strong);
+}
+
+.os-org-dot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--color-purple);
+  flex-shrink: 0;
+}
+
+.os-org-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.os-org-tag {
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+  font-size: 0.65rem;
+  font-weight: var(--weight-extrabold);
+  background-color: var(--color-titlebar-bg);
+  color: var(--color-text-primary);
+  flex-shrink: 0;
+}
+
+.os-org-tag--danger {
+  background-color: #fee2e2;
+  color: #7f1d1d;
+}
+
+.org-switcher-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.org-switcher-item {
+  inline-size: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  background-color: var(--color-window-subtle);
+  color: var(--color-text-primary);
+  border: 1.5px solid var(--color-border-olive);
+  border-radius: var(--radius-btn);
+  cursor: pointer;
+}
+
+.org-switcher-item:hover:not(:disabled) {
+  background-color: var(--color-titlebar-bg);
+  border-color: var(--color-border-strong);
+}
+
+.org-switcher-item.is-current {
+  border-color: var(--color-purple);
+  background-color: var(--color-window-bg);
+  cursor: default;
+}
+
+.org-switcher-name {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-extrabold);
+}
+
+.org-switcher-meta {
+  font-size: 0.72rem;
+  color: var(--color-text-secondary);
+}
+
 .mobile-menu-trigger {
   display: inline-flex;
   min-inline-size: var(--target-min-size);

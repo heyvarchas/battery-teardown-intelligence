@@ -21,6 +21,7 @@ import {
   InMemoryAuditRepository,
   InMemoryAuthRepository,
   InMemoryBatteryRepository,
+  InMemoryOrganizationRepository,
 } from './helpers/inMemoryStores.js';
 
 const DEMO_STEPS_V1 = [
@@ -52,6 +53,7 @@ const DEMO_REFS = [
 
 describe('Teardown Session Management Lifecycle, RBAC, Procedure Pinning & Append-Only Observations', () => {
   const authRepository = new InMemoryAuthRepository();
+  const organizationRepository = new InMemoryOrganizationRepository(authRepository);
   const auditRepository = new InMemoryAuditRepository(authRepository);
   const batteryRepository = new InMemoryBatteryRepository();
   const procedureRepository = new InMemoryProcedureRepository(authRepository, batteryRepository);
@@ -64,6 +66,7 @@ describe('Teardown Session Management Lifecycle, RBAC, Procedure Pinning & Appen
   const app = createApp({
     batteryRepository,
     authRepository,
+    organizationRepository,
     auditRepository,
     procedureRepository,
     sessionRepository,

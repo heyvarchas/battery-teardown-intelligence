@@ -20,8 +20,9 @@ import type {
 import type { InMemoryProcedureRepository } from './inMemoryProcedureRepository.js';
 import type { InMemoryAuthRepository, InMemoryBatteryRepository } from './inMemoryStores.js';
 
-interface StoredSession {
+export interface StoredSession {
   id: string;
+  organizationId: string;
   sessionCode: string;
   batteryPackId: string;
   procedureVersionId: string;
@@ -158,10 +159,14 @@ export class InMemorySessionRepository implements SessionRepository {
     return summary;
   }
 
-  async list(filter: ListSessionsFilter): Promise<TeardownSessionSummary[]> {
+  async list(
+    organizationId: string,
+    filter: ListSessionsFilter,
+  ): Promise<TeardownSessionSummary[]> {
     const results: TeardownSessionSummary[] = [];
 
     for (const stored of this.sessions.values()) {
+      if (stored.organizationId !== organizationId) continue;
       if (filter.status && stored.status !== filter.status) continue;
       if (filter.assignedOperatorId && stored.assignedOperatorId !== filter.assignedOperatorId) {
         continue;
@@ -187,10 +192,12 @@ export class InMemorySessionRepository implements SessionRepository {
     return results;
   }
 
-  async listAssignableOperators(): Promise<ActorSummary[]> {
+  async listAssignableOperators(organizationId: string): Promise<ActorSummary[]> {
     const operators: ActorSummary[] = [];
     for (const u of this.authRepo.users.values()) {
-      if (u.isActive && hasPermission(u.roles, 'sessions:execute')) {
+      if (!u.isActive) continue;
+      const roles = this.authRepo.getUserRolesInOrganization(organizationId, u.id);
+      if (hasPermission(roles, 'sessions:execute')) {
         operators.push({ id: u.id, displayName: u.displayName, email: u.email });
       }
     }
@@ -198,22 +205,25 @@ export class InMemorySessionRepository implements SessionRepository {
     return operators;
   }
 
-  async findById(id: string): Promise<TeardownSessionDetail | null> {
+  async findById(organizationId: string, id: string): Promise<TeardownSessionDetail | null> {
     const stored = this.sessions.get(id);
-    return stored ? this.hydrateDetail(stored) : null;
+    if (!stored || stored.organizationId !== organizationId) return null;
+    return this.hydrateDetail(stored);
   }
 
-  async findByCode(code: string): Promise<{ id: string } | null> {
+  async findByCode(organizationId: string, code: string): Promise<{ id: string } | null> {
     for (const s of this.sessions.values()) {
-      if (s.sessionCode === code) return { id: s.id };
+      if (s.organizationId === organizationId && s.sessionCode === code) return { id: s.id };
     }
     return null;
   }
 
   async findProcedureVersionForEligibility(
+    organizationId: string,
     procedureVersionId: string,
   ): Promise<ProcedureVersionEligibilityTarget | null> {
     for (const proc of this.procedureRepo.procedures.values()) {
+      if (this.procedureRepo.orgByProcedureId.get(proc.id) !== organizationId) continue;
       const ver = proc.versions.find((v) => v.id === procedureVersionId);
       if (ver) {
         return {
@@ -225,17 +235,21 @@ export class InMemorySessionRepository implements SessionRepository {
     return null;
   }
 
-  async batteryPackExists(id: string): Promise<boolean> {
-    return this.batteryRepo.records.has(id);
+  async batteryPackExists(organizationId: string, id: string): Promise<boolean> {
+    return (
+      this.batteryRepo.records.has(id) && this.batteryRepo.orgByBatteryId.get(id) === organizationId
+    );
   }
 
-  async isEligibleOperator(userId: string): Promise<boolean> {
+  async isEligibleOperator(organizationId: string, userId: string): Promise<boolean> {
     const u = this.authRepo.users.get(userId);
     if (!u || !u.isActive) return false;
-    return hasPermission(u.roles, 'sessions:execute');
+    const roles = this.authRepo.getUserRolesInOrganization(organizationId, userId);
+    return hasPermission(roles, 'sessions:execute');
   }
 
   async create(
+    organizationId: string,
     data: CreateTeardownSessionData,
     createdById: string,
     createdAt: Date,
@@ -244,6 +258,7 @@ export class InMemorySessionRepository implements SessionRepository {
     const ts = createdAt.toISOString();
     const stored: StoredSession = {
       id,
+      organizationId,
       sessionCode: data.sessionCode,
       batteryPackId: data.batteryPackId,
       procedureVersionId: data.procedureVersionId,
@@ -282,6 +297,7 @@ export class InMemorySessionRepository implements SessionRepository {
   }
 
   async transitionStatus(params: {
+    organizationId: string;
     sessionId: string;
     expectedFrom: TeardownSessionStatus[];
     toStatus: TeardownSessionStatus;
@@ -293,7 +309,11 @@ export class InMemorySessionRepository implements SessionRepository {
     cancellationReason?: string | null;
   }): Promise<TeardownSessionDetail | null> {
     const stored = this.sessions.get(params.sessionId);
-    if (!stored || !params.expectedFrom.includes(stored.status)) {
+    if (
+      !stored ||
+      stored.organizationId !== params.organizationId ||
+      !params.expectedFrom.includes(stored.status)
+    ) {
       return null;
     }
 
@@ -338,13 +358,14 @@ export class InMemorySessionRepository implements SessionRepository {
   }
 
   async addObservation(params: {
+    organizationId: string;
     sessionId: string;
     data: CreateSessionObservationData;
     recordedById: string;
     recordedAt: Date;
   }): Promise<SessionObservation | null> {
     const stored = this.sessions.get(params.sessionId);
-    if (!stored) return null;
+    if (!stored || stored.organizationId !== params.organizationId) return null;
 
     const ts = params.recordedAt.toISOString();
     const obs: SessionObservation = {
@@ -375,12 +396,15 @@ export class InMemorySessionRepository implements SessionRepository {
     return structuredClone(obs);
   }
 
-  async getHistory(sessionId: string): Promise<{
+  async getHistory(
+    organizationId: string,
+    sessionId: string,
+  ): Promise<{
     events: SessionEvent[];
     observations: SessionObservation[];
   } | null> {
     const stored = this.sessions.get(sessionId);
-    if (!stored) return null;
+    if (!stored || stored.organizationId !== organizationId) return null;
     return {
       events: structuredClone(stored.events),
       observations: structuredClone(stored.observations),

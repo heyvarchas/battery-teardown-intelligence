@@ -14,6 +14,7 @@ interface FieldErrors {
   email?: string;
   displayName?: string;
   password?: string;
+  invitationToken?: string;
 }
 
 export function AuthFormPanel({ onAuthenticated }: AuthFormPanelProps) {
@@ -22,6 +23,7 @@ export function AuthFormPanel({ onAuthenticated }: AuthFormPanelProps) {
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  const [invitationToken, setInvitationToken] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -36,10 +38,18 @@ export function AuthFormPanel({ onAuthenticated }: AuthFormPanelProps) {
     event.preventDefault();
     setSubmitError(null);
 
+    const trimmedToken = invitationToken.trim();
+    const registerPayload = {
+      email,
+      displayName,
+      password,
+      ...(trimmedToken ? { invitationToken: trimmedToken } : {}),
+    };
+
     const parsed =
       mode === 'login'
         ? loginSchema.safeParse({ email, password })
-        : registerSchema.safeParse({ email, displayName, password });
+        : registerSchema.safeParse(registerPayload);
 
     if (!parsed.success) {
       const nextErrors: FieldErrors = {};
@@ -60,9 +70,10 @@ export function AuthFormPanel({ onAuthenticated }: AuthFormPanelProps) {
       if (mode === 'login') {
         await login({ email, password });
       } else {
-        await register({ email, displayName, password });
+        await register(registerPayload);
       }
       setPassword('');
+      setInvitationToken('');
       onAuthenticated?.();
     } catch (error) {
       if (error instanceof ApiClientError) {
@@ -126,7 +137,7 @@ export function AuthFormPanel({ onAuthenticated }: AuthFormPanelProps) {
             <p className="type-small">
               {mode === 'login'
                 ? 'Sessions are stored securely using HTTP-only cookies.'
-                : 'The first registered account receives Administrator access. Subsequent accounts start with Technician access until updated by an Administrator.'}
+                : 'If you have an organization invitation token, paste it below to join that organization with your assigned roles. Otherwise you join the default DEMO workspace.'}
             </p>
           </div>
 
@@ -218,6 +229,31 @@ export function AuthFormPanel({ onAuthenticated }: AuthFormPanelProps) {
               </p>
             ) : null}
           </div>
+
+          {mode === 'register' ? (
+            <div className="form-field">
+              <label htmlFor="auth-invite-token" className="form-label">
+                Organization invitation token (optional)
+              </label>
+              <input
+                id="auth-invite-token"
+                name="invitationToken"
+                type="text"
+                autoComplete="off"
+                className="form-input"
+                placeholder="Paste invitation token if invited to a specific organization"
+                value={invitationToken}
+                onChange={(e) => setInvitationToken(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.invitationToken)}
+                aria-describedby={fieldErrors.invitationToken ? 'auth-err-token' : undefined}
+              />
+              {fieldErrors.invitationToken ? (
+                <p id="auth-err-token" className="form-error">
+                  {fieldErrors.invitationToken}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="form-actions">
             <button type="submit" className="btn-3d btn-3d--primary" disabled={isSubmitting}>

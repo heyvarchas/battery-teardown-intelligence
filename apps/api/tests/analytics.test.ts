@@ -28,10 +28,12 @@ import {
   InMemoryAuditRepository,
   InMemoryAuthRepository,
   InMemoryBatteryRepository,
+  InMemoryOrganizationRepository,
 } from './helpers/inMemoryStores.js';
 
 describe('Operational Analytics & Intelligence: Calculations, Filters, DEMO Isolation, Nullability & RBAC', () => {
   const authRepository = new InMemoryAuthRepository();
+  const organizationRepository = new InMemoryOrganizationRepository(authRepository);
   const auditRepository = new InMemoryAuditRepository(authRepository);
   const batteryRepository = new InMemoryBatteryRepository();
   const procedureRepository = new InMemoryProcedureRepository(authRepository, batteryRepository);
@@ -58,6 +60,7 @@ describe('Operational Analytics & Intelligence: Calculations, Filters, DEMO Isol
   const app = createApp({
     batteryRepository,
     authRepository,
+    organizationRepository,
     auditRepository,
     procedureRepository,
     sessionRepository,

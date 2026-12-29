@@ -52,6 +52,7 @@ export interface ObservationLookupTarget {
 }
 
 export interface CreateIncidentRecordInput {
+  organizationId: string;
   incidentCode: string;
   title: string;
   description: string;
@@ -69,20 +70,25 @@ export interface CreateIncidentRecordInput {
 }
 
 export interface IncidentRepository {
-  list(filter: ListIncidentsFilter): Promise<IncidentSummary[]>;
-  listAssignableInvestigators(): Promise<ActorSummary[]>;
-  findById(id: string): Promise<IncidentDetail | null>;
-  findByCode(code: string): Promise<{ id: string } | null>;
-  countByObservationId(observationId: string): Promise<number>;
-  findSessionForLink(sessionId: string): Promise<SessionLookupTarget | null>;
+  list(organizationId: string, filter: ListIncidentsFilter): Promise<IncidentSummary[]>;
+  listAssignableInvestigators(organizationId: string): Promise<ActorSummary[]>;
+  findById(organizationId: string, id: string): Promise<IncidentDetail | null>;
+  findByCode(organizationId: string, code: string): Promise<{ id: string } | null>;
+  countByObservationId(organizationId: string, observationId: string): Promise<number>;
+  findSessionForLink(
+    organizationId: string,
+    sessionId: string,
+  ): Promise<SessionLookupTarget | null>;
   findObservationForLink(
+    organizationId: string,
     sessionId: string,
     observationId: string,
   ): Promise<ObservationLookupTarget | null>;
-  batteryPackExists(id: string): Promise<boolean>;
-  isEligibleInvestigator(userId: string): Promise<boolean>;
+  batteryPackExists(organizationId: string, id: string): Promise<boolean>;
+  isEligibleInvestigator(organizationId: string, userId: string): Promise<boolean>;
   create(input: CreateIncidentRecordInput): Promise<IncidentDetail>;
   assignInvestigator(params: {
+    organizationId: string;
     incidentId: string;
     investigatorId: string;
     actorUserId: string;
@@ -90,6 +96,7 @@ export interface IncidentRepository {
     notes?: string | null;
   }): Promise<IncidentDetail | null>;
   transitionStatus(params: {
+    organizationId: string;
     incidentId: string;
     expectedFrom: IncidentStatus[];
     toStatus: IncidentStatus;
@@ -102,12 +109,16 @@ export interface IncidentRepository {
     reopenReason?: string | null;
   }): Promise<IncidentDetail | null>;
   addNote(params: {
+    organizationId: string;
     incidentId: string;
     data: CreateIncidentNoteData;
     authorId: string;
     createdAt: Date;
   }): Promise<IncidentNote | null>;
-  getHistory(incidentId: string): Promise<{
+  getHistory(
+    organizationId: string,
+    incidentId: string,
+  ): Promise<{
     events: IncidentEvent[];
     notes: IncidentNote[];
   } | null>;
@@ -255,8 +266,8 @@ function toSummary(detail: IncidentDetail): IncidentSummary {
 }
 
 export class PrismaIncidentRepository implements IncidentRepository {
-  async list(filter: ListIncidentsFilter): Promise<IncidentSummary[]> {
-    const andConditions: Prisma.IncidentWhereInput[] = [];
+  async list(organizationId: string, filter: ListIncidentsFilter): Promise<IncidentSummary[]> {
+    const andConditions: Prisma.IncidentWhereInput[] = [{ organizationId }];
 
     if (filter.status) {
       andConditions.push({ status: filter.status as PrismaIncidentStatus });
@@ -312,47 +323,57 @@ export class PrismaIncidentRepository implements IncidentRepository {
     return rows.map((row) => toSummary(mapIncidentDetail(row)));
   }
 
-  async listAssignableInvestigators(): Promise<ActorSummary[]> {
-    const rows = await prisma.user.findMany({
-      where: { isActive: true },
-      include: { roles: { select: { role: true } } },
-      orderBy: { displayName: 'asc' },
+  async listAssignableInvestigators(organizationId: string): Promise<ActorSummary[]> {
+    const rows = await prisma.organizationMembership.findMany({
+      where: {
+        organizationId,
+        status: 'ACTIVE',
+        user: { isActive: true },
+      },
+      include: {
+        user: { select: actorSelect },
+        roles: { select: { role: true } },
+      },
+      orderBy: { user: { displayName: 'asc' } },
     });
 
     return rows
-      .filter((u) =>
+      .filter((m) =>
         hasPermission(
-          u.roles.map((r) => r.role as Role),
+          m.roles.map((r) => r.role as Role),
           'incidents:manage',
         ),
       )
-      .map(mapActor);
+      .map((m) => mapActor(m.user));
   }
 
-  async findById(id: string): Promise<IncidentDetail | null> {
-    const row = await prisma.incident.findUnique({
-      where: { id },
+  async findById(organizationId: string, id: string): Promise<IncidentDetail | null> {
+    const row = await prisma.incident.findFirst({
+      where: { id, organizationId },
       include: incidentDetailInclude,
     });
     return row ? mapIncidentDetail(row) : null;
   }
 
-  async findByCode(code: string): Promise<{ id: string } | null> {
+  async findByCode(organizationId: string, code: string): Promise<{ id: string } | null> {
     return prisma.incident.findUnique({
-      where: { incidentCode: code },
+      where: { organizationId_incidentCode: { organizationId, incidentCode: code } },
       select: { id: true },
     });
   }
 
-  async countByObservationId(observationId: string): Promise<number> {
+  async countByObservationId(organizationId: string, observationId: string): Promise<number> {
     return prisma.incident.count({
-      where: { sessionObservationId: observationId },
+      where: { organizationId, sessionObservationId: observationId },
     });
   }
 
-  async findSessionForLink(sessionId: string): Promise<SessionLookupTarget | null> {
-    const row = await prisma.teardownSession.findUnique({
-      where: { id: sessionId },
+  async findSessionForLink(
+    organizationId: string,
+    sessionId: string,
+  ): Promise<SessionLookupTarget | null> {
+    const row = await prisma.teardownSession.findFirst({
+      where: { id: sessionId, organizationId },
       select: {
         id: true,
         sessionCode: true,
@@ -365,11 +386,12 @@ export class PrismaIncidentRepository implements IncidentRepository {
   }
 
   async findObservationForLink(
+    organizationId: string,
     sessionId: string,
     observationId: string,
   ): Promise<ObservationLookupTarget | null> {
     const row = await prisma.sessionObservation.findFirst({
-      where: { id: observationId, sessionId },
+      where: { id: observationId, sessionId, organizationId },
       select: {
         id: true,
         sessionId: true,
@@ -400,21 +422,27 @@ export class PrismaIncidentRepository implements IncidentRepository {
     };
   }
 
-  async batteryPackExists(id: string): Promise<boolean> {
-    const row = await prisma.batteryPack.findUnique({ where: { id }, select: { id: true } });
+  async batteryPackExists(organizationId: string, id: string): Promise<boolean> {
+    const row = await prisma.batteryPack.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
     return Boolean(row);
   }
 
-  async isEligibleInvestigator(userId: string): Promise<boolean> {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      include: { roles: { select: { role: true } } },
+  async isEligibleInvestigator(organizationId: string, userId: string): Promise<boolean> {
+    const membership = await prisma.organizationMembership.findUnique({
+      where: { organizationId_userId: { organizationId, userId } },
+      include: {
+        user: { select: { isActive: true } },
+        roles: { select: { role: true } },
+      },
     });
-    if (!user || !user.isActive) {
+    if (!membership || membership.status !== 'ACTIVE' || !membership.user.isActive) {
       return false;
     }
     return hasPermission(
-      user.roles.map((r) => r.role as Role),
+      membership.roles.map((r) => r.role as Role),
       'incidents:manage',
     );
   }
@@ -423,6 +451,7 @@ export class PrismaIncidentRepository implements IncidentRepository {
     const created = await prisma.$transaction(async (tx) => {
       return tx.incident.create({
         data: {
+          organizationId: input.organizationId,
           incidentCode: input.incidentCode,
           title: input.title,
           description: input.description,
@@ -455,6 +484,7 @@ export class PrismaIncidentRepository implements IncidentRepository {
   }
 
   async assignInvestigator(params: {
+    organizationId: string;
     incidentId: string;
     investigatorId: string;
     actorUserId: string;
@@ -462,8 +492,8 @@ export class PrismaIncidentRepository implements IncidentRepository {
     notes?: string | null;
   }): Promise<IncidentDetail | null> {
     const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.incident.findUnique({
-        where: { id: params.incidentId },
+      const existing = await tx.incident.findFirst({
+        where: { id: params.incidentId, organizationId: params.organizationId },
         select: {
           id: true,
           status: true,
@@ -485,7 +515,9 @@ export class PrismaIncidentRepository implements IncidentRepository {
       const isReassign = Boolean(existing.assignedInvestigatorId);
 
       await tx.incident.update({
-        where: { id: params.incidentId },
+        where: {
+          id_organizationId: { id: params.incidentId, organizationId: params.organizationId },
+        },
         data: {
           assignedInvestigatorId: params.investigatorId,
           updatedAt: params.timestamp,
@@ -494,6 +526,7 @@ export class PrismaIncidentRepository implements IncidentRepository {
 
       await tx.incidentEvent.create({
         data: {
+          organizationId: params.organizationId,
           incidentId: params.incidentId,
           eventType: isReassign ? 'INVESTIGATOR_REASSIGNED' : 'INVESTIGATOR_ASSIGNED',
           fromStatus: existing.status,
@@ -511,7 +544,9 @@ export class PrismaIncidentRepository implements IncidentRepository {
       });
 
       return tx.incident.findUnique({
-        where: { id: params.incidentId },
+        where: {
+          id_organizationId: { id: params.incidentId, organizationId: params.organizationId },
+        },
         include: incidentDetailInclude,
       });
     });
@@ -520,6 +555,7 @@ export class PrismaIncidentRepository implements IncidentRepository {
   }
 
   async transitionStatus(params: {
+    organizationId: string;
     incidentId: string;
     expectedFrom: IncidentStatus[];
     toStatus: IncidentStatus;
@@ -532,8 +568,8 @@ export class PrismaIncidentRepository implements IncidentRepository {
     reopenReason?: string | null;
   }): Promise<IncidentDetail | null> {
     const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.incident.findUnique({
-        where: { id: params.incidentId },
+      const existing = await tx.incident.findFirst({
+        where: { id: params.incidentId, organizationId: params.organizationId },
         select: { id: true, status: true },
       });
       if (!existing || !params.expectedFrom.includes(existing.status as IncidentStatus)) {
@@ -564,12 +600,15 @@ export class PrismaIncidentRepository implements IncidentRepository {
       }
 
       await tx.incident.update({
-        where: { id: params.incidentId },
+        where: {
+          id_organizationId: { id: params.incidentId, organizationId: params.organizationId },
+        },
         data: updateData,
       });
 
       await tx.incidentEvent.create({
         data: {
+          organizationId: params.organizationId,
           incidentId: params.incidentId,
           eventType: params.eventType,
           fromStatus: existing.status,
@@ -582,7 +621,9 @@ export class PrismaIncidentRepository implements IncidentRepository {
       });
 
       return tx.incident.findUnique({
-        where: { id: params.incidentId },
+        where: {
+          id_organizationId: { id: params.incidentId, organizationId: params.organizationId },
+        },
         include: incidentDetailInclude,
       });
     });
@@ -591,14 +632,15 @@ export class PrismaIncidentRepository implements IncidentRepository {
   }
 
   async addNote(params: {
+    organizationId: string;
     incidentId: string;
     data: CreateIncidentNoteData;
     authorId: string;
     createdAt: Date;
   }): Promise<IncidentNote | null> {
     const created = await prisma.$transaction(async (tx) => {
-      const existing = await tx.incident.findUnique({
-        where: { id: params.incidentId },
+      const existing = await tx.incident.findFirst({
+        where: { id: params.incidentId, organizationId: params.organizationId },
         select: { id: true, status: true },
       });
       if (!existing || existing.status === 'CLOSED') {
@@ -607,6 +649,7 @@ export class PrismaIncidentRepository implements IncidentRepository {
 
       const note = await tx.incidentNote.create({
         data: {
+          organizationId: params.organizationId,
           incidentId: params.incidentId,
           noteType: params.data.noteType as PrismaIncidentNoteType,
           description: params.data.description,
@@ -619,6 +662,7 @@ export class PrismaIncidentRepository implements IncidentRepository {
 
       await tx.incidentEvent.create({
         data: {
+          organizationId: params.organizationId,
           incidentId: params.incidentId,
           eventType: 'NOTE_ADDED',
           fromStatus: existing.status,
@@ -634,7 +678,9 @@ export class PrismaIncidentRepository implements IncidentRepository {
       });
 
       await tx.incident.update({
-        where: { id: params.incidentId },
+        where: {
+          id_organizationId: { id: params.incidentId, organizationId: params.organizationId },
+        },
         data: { updatedAt: params.createdAt },
       });
 
@@ -644,12 +690,15 @@ export class PrismaIncidentRepository implements IncidentRepository {
     return created ? mapNote(created) : null;
   }
 
-  async getHistory(incidentId: string): Promise<{
+  async getHistory(
+    organizationId: string,
+    incidentId: string,
+  ): Promise<{
     events: IncidentEvent[];
     notes: IncidentNote[];
   } | null> {
-    const incident = await prisma.incident.findUnique({
-      where: { id: incidentId },
+    const incident = await prisma.incident.findFirst({
+      where: { id: incidentId, organizationId },
       select: {
         id: true,
         events: {

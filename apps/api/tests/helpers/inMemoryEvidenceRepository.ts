@@ -25,6 +25,7 @@ import type { InMemoryAuthRepository, InMemoryBatteryRepository } from './inMemo
 
 interface StoredEvidence {
   id: string;
+  organizationId: string;
   evidenceCode: string;
   originalFilename: string;
   storageKey: string;
@@ -138,10 +139,14 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
     };
   }
 
-  async list(filter: ListEvidenceFilter): Promise<EvidenceRecordWithMeta[]> {
+  async list(
+    organizationId: string,
+    filter: ListEvidenceFilter,
+  ): Promise<EvidenceRecordWithMeta[]> {
     const results: EvidenceRecordWithMeta[] = [];
 
     for (const stored of this.records.values()) {
+      if (stored.organizationId !== organizationId) continue;
       if (filter.category && stored.category !== filter.category) continue;
       if (filter.storageStatus && stored.storageStatus !== filter.storageStatus) continue;
       if (filter.dataScope === 'OPERATIONAL' && stored.isDemo) continue;
@@ -192,23 +197,26 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
     return results;
   }
 
-  async findById(id: string): Promise<EvidenceRecordWithMeta | null> {
+  async findById(organizationId: string, id: string): Promise<EvidenceRecordWithMeta | null> {
     const stored = this.records.get(id);
-    return stored ? this.hydrate(stored) : null;
+    if (!stored || stored.organizationId !== organizationId) return null;
+    return this.hydrate(stored);
   }
 
-  async findByCode(code: string): Promise<{ id: string } | null> {
+  async findByCode(organizationId: string, code: string): Promise<{ id: string } | null> {
     for (const s of this.records.values()) {
-      if (s.evidenceCode === code) return { id: s.id };
+      if (s.organizationId === organizationId && s.evidenceCode === code) return { id: s.id };
     }
     return null;
   }
 
   async lookupTarget(
+    organizationId: string,
     targetType: EvidenceTargetType,
     targetId: string,
   ): Promise<EvidenceTargetLookup | null> {
     if (targetType === 'BATTERY_PACK') {
+      if (this.batteryRepo.orgByBatteryId.get(targetId) !== organizationId) return null;
       const b = this.batteryRepo.records.get(targetId);
       return b
         ? {
@@ -222,19 +230,19 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
 
     if (targetType === 'TEARDOWN_SESSION') {
       const s = this.sessionRepo.sessions.get(targetId);
-      return s
-        ? {
-            targetType,
-            targetId: s.id,
-            targetLabel: s.sessionCode,
-            isDemo: s.isDemo,
-            sessionAssignedOperatorId: s.assignedOperatorId,
-          }
-        : null;
+      if (!s || s.organizationId !== organizationId) return null;
+      return {
+        targetType,
+        targetId: s.id,
+        targetLabel: s.sessionCode,
+        isDemo: s.isDemo,
+        sessionAssignedOperatorId: s.assignedOperatorId,
+      };
     }
 
     if (targetType === 'SESSION_OBSERVATION') {
       for (const s of this.sessionRepo.sessions.values()) {
+        if (s.organizationId !== organizationId) continue;
         const o = s.observations.find((obs) => obs.id === targetId);
         if (o) {
           return {
@@ -251,7 +259,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
 
     if (targetType === 'INCIDENT') {
       const inc = this.incidentRepo.incidents.get(targetId);
-      if (!inc) return null;
+      if (!inc || inc.organizationId !== organizationId) return null;
       const ses = inc.teardownSessionId
         ? this.sessionRepo.sessions.get(inc.teardownSessionId)
         : null;
@@ -267,6 +275,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
     }
 
     if (targetType === 'PROCEDURE') {
+      if (this.procedureRepo.orgByProcedureId.get(targetId) !== organizationId) return null;
       const p = this.procedureRepo.procedures.get(targetId);
       return p
         ? {
@@ -280,6 +289,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
     }
 
     for (const p of this.procedureRepo.procedures.values()) {
+      if (this.procedureRepo.orgByProcedureId.get(p.id) !== organizationId) continue;
       const v = p.versions.find((ver) => ver.id === targetId);
       if (v) {
         return {
@@ -367,6 +377,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
 
     const stored: StoredEvidence = {
       id,
+      organizationId: input.organizationId,
       evidenceCode: input.evidenceCode,
       originalFilename: input.originalFilename,
       storageKey: input.storageKey,
@@ -393,6 +404,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
   }
 
   async addAssociation(params: {
+    organizationId: string;
     evidenceId: string;
     targetType: EvidenceTargetType;
     targetId: string;
@@ -401,7 +413,13 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
     timestamp: Date;
   }): Promise<EvidenceRecordWithMeta | null> {
     const stored = this.records.get(params.evidenceId);
-    if (!stored || stored.storageStatus !== 'ACTIVE') return null;
+    if (
+      !stored ||
+      stored.organizationId !== params.organizationId ||
+      stored.storageStatus !== 'ACTIVE'
+    ) {
+      return null;
+    }
 
     const dup = stored.associations.find(
       (a) =>
@@ -436,6 +454,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
   }
 
   async removeAssociation(params: {
+    organizationId: string;
     evidenceId: string;
     associationId: string;
     actorUserId: string;
@@ -443,7 +462,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
     reason?: string | null;
   }): Promise<{ record: EvidenceRecordWithMeta; removedAssociation: EvidenceAssociation } | null> {
     const stored = this.records.get(params.evidenceId);
-    if (!stored) return null;
+    if (!stored || stored.organizationId !== params.organizationId) return null;
 
     const assoc = stored.associations.find(
       (a) => a.id === params.associationId && a.removedAt === null,
@@ -470,13 +489,20 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
   }
 
   async archive(params: {
+    organizationId: string;
     evidenceId: string;
     actorUserId: string;
     timestamp: Date;
     reason: string;
   }): Promise<EvidenceRecordWithMeta | null> {
     const stored = this.records.get(params.evidenceId);
-    if (!stored || stored.storageStatus === 'ARCHIVED') return null;
+    if (
+      !stored ||
+      stored.organizationId !== params.organizationId ||
+      stored.storageStatus === 'ARCHIVED'
+    ) {
+      return null;
+    }
 
     const ts = params.timestamp.toISOString();
     stored.storageStatus = 'ARCHIVED';
@@ -499,6 +525,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
   }
 
   async recordEvent(params: {
+    organizationId: string;
     evidenceId: string;
     eventType: string;
     description: string;
@@ -507,7 +534,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
     metadata?: Record<string, unknown> | null;
   }): Promise<void> {
     const stored = this.records.get(params.evidenceId);
-    if (!stored) return;
+    if (!stored || stored.organizationId !== params.organizationId) return;
     stored.events.push({
       id: crypto.randomUUID(),
       evidenceId: stored.id,
@@ -519,12 +546,15 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
     });
   }
 
-  async getHistory(evidenceId: string): Promise<{
+  async getHistory(
+    organizationId: string,
+    evidenceId: string,
+  ): Promise<{
     events: EvidenceEvent[];
     associations: EvidenceAssociation[];
   } | null> {
     const stored = this.records.get(evidenceId);
-    if (!stored) return null;
+    if (!stored || stored.organizationId !== organizationId) return null;
     return {
       events: structuredClone(stored.events),
       associations: structuredClone(stored.associations),
