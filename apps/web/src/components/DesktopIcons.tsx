@@ -7,7 +7,12 @@ interface DesktopIconsProps {
 }
 
 const LEFT_ROUTES: readonly RouteId[] = ['overview', 'battery-catalogue', 'procedures'];
-const RIGHT_ROUTES: readonly RouteId[] = ['teardown-sessions', 'incidents', 'settings'];
+const RIGHT_ROUTES: readonly RouteId[] = [
+  'teardown-sessions',
+  'incidents',
+  'analytics',
+  'settings',
+];
 
 function DesktopPictogram({ routeId }: { routeId: RouteId }) {
   switch (routeId) {
@@ -268,6 +273,59 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             strokeLinecap="round"
           />
           <circle cx="16" cy="22.5" r="1.4" fill="#111827" />
+        </svg>
+      );
+    case 'analytics':
+      return (
+        <svg
+          className="desktop-icon-glyph"
+          width="32"
+          height="32"
+          viewBox="0 0 32 32"
+          fill="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <rect
+            x="4"
+            y="5"
+            width="24"
+            height="22"
+            rx="3.5"
+            fill="#FDFDF8"
+            stroke="#111827"
+            strokeWidth="1.75"
+          />
+          <rect
+            x="8"
+            y="16"
+            width="4"
+            height="7"
+            rx="1"
+            fill="#BAE6FD"
+            stroke="#111827"
+            strokeWidth="1.4"
+          />
+          <rect
+            x="14"
+            y="12"
+            width="4"
+            height="11"
+            rx="1"
+            fill="#EB9D2A"
+            stroke="#111827"
+            strokeWidth="1.4"
+          />
+          <rect
+            x="20"
+            y="8.5"
+            width="4"
+            height="14.5"
+            rx="1"
+            fill="#B62AD9"
+            stroke="#111827"
+            strokeWidth="1.4"
+          />
         </svg>
       );
     case 'settings':

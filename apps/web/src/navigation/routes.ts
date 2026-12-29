@@ -1,5 +1,11 @@
 export type RouteId =
-  'overview' | 'battery-catalogue' | 'procedures' | 'teardown-sessions' | 'incidents' | 'settings';
+  | 'overview'
+  | 'battery-catalogue'
+  | 'procedures'
+  | 'teardown-sessions'
+  | 'incidents'
+  | 'analytics'
+  | 'settings';
 
 export interface NavRoute {
   id: RouteId;
@@ -68,8 +74,19 @@ export const NAV_ROUTES: readonly NavRoute[] = [
     emptyStatusLabel: 'No incidents',
   },
   {
-    id: 'settings',
+    id: 'analytics',
     index: '06',
+    label: 'Analytics',
+    summary:
+      'Operational intelligence aggregated directly from battery catalogue, procedure, teardown session, and incident records.',
+    emptyTitle: 'No operational data for selected filters',
+    emptyDescription:
+      'Charts and summaries reflect real database records only. Adjust your filters or switch dataset scope to inspect DEMO records.',
+    emptyStatusLabel: 'No data',
+  },
+  {
+    id: 'settings',
+    index: '07',
     label: 'Settings',
     summary: 'Workspace preferences, unit conventions, and system configuration parameters.',
     emptyTitle: 'No configurable workspace settings yet',

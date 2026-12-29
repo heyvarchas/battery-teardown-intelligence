@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import { AuthProvider } from './context/AuthContext';
 import { getRouteById, resolveRouteFromHash, type RouteId } from './navigation/routes';
+import { AnalyticsPage } from './pages/AnalyticsPage';
 import { BatteryCataloguePage } from './pages/BatteryCataloguePage';
 import { IncidentsPage } from './pages/IncidentsPage';
 import { OverviewPage } from './pages/OverviewPage';
@@ -55,6 +56,8 @@ function WorkspaceApp() {
         <TeardownSessionsPage onNavigate={navigate} />
       ) : activeRoute === 'incidents' ? (
         <IncidentsPage onNavigate={navigate} />
+      ) : activeRoute === 'analytics' ? (
+        <AnalyticsPage onNavigate={navigate} />
       ) : activeRoute === 'settings' ? (
         <SettingsPage />
       ) : (

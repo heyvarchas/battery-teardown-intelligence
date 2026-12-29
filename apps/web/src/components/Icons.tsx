@@ -106,6 +106,15 @@ export function RouteIcon({ routeId, className }: { routeId: RouteId; className?
           <circle cx="9" cy="12.5" r="0.6" fill="currentColor" stroke="none" />
         </SvgFrame>
       );
+    case 'analytics':
+      return (
+        <SvgFrame className={className}>
+          <line x1="3" y1="14.5" x2="15" y2="14.5" />
+          <rect x="4" y="9" width="2.5" height="5.5" rx="0.5" />
+          <rect x="7.75" y="6" width="2.5" height="8.5" rx="0.5" />
+          <rect x="11.5" y="3.5" width="2.5" height="11" rx="0.5" />
+        </SvgFrame>
+      );
     case 'settings':
       return (
         <SvgFrame className={className}>

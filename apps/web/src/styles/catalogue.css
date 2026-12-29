@@ -518,3 +518,213 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: var(--text-xs);
 }
+
+/* Operational Analytics Styles */
+.analytics-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: var(--space-3);
+}
+
+.analytics-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}
+
+.analytics-kpi-card {
+  padding: var(--space-3);
+  background-color: var(--color-window-bg);
+  border: 1.5px solid var(--color-border-olive);
+  border-radius: var(--radius-btn);
+}
+
+.analytics-kpi-label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-extrabold);
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.analytics-kpi-value {
+  font-size: 1.35rem;
+  font-weight: var(--weight-extrabold);
+  color: var(--color-text-primary);
+  line-height: 1.2;
+}
+
+.analytics-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 52rem) {
+  .analytics-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.analytics-bar-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.analytics-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.analytics-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.analytics-bar-track {
+  inline-size: 100%;
+  block-size: 0.7rem;
+  background-color: var(--color-window-subtle);
+  border: 1px solid var(--color-border-olive);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.analytics-bar-fill {
+  block-size: 100%;
+  border-radius: var(--radius-pill);
+}
+
+.analytics-bar-fill--orange {
+  background-color: var(--color-orange);
+}
+
+.analytics-bar-fill--purple {
+  background-color: var(--color-purple);
+}
+
+.analytics-bar-fill--olive {
+  background-color: #6b8e23;
+}
+
+.analytics-bar-fill--blue {
+  background-color: #0284c7;
+}
+
+.analytics-bar-fill--danger {
+  background-color: #b91c1c;
+}
+
+.analytics-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.analytics-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.analytics-swatch {
+  display: inline-block;
+  inline-size: 0.7rem;
+  block-size: 0.7rem;
+  border-radius: 2px;
+  border: 1px solid var(--color-text-primary);
+}
+
+.analytics-swatch--orange {
+  background-color: var(--color-orange);
+}
+
+.analytics-swatch--purple {
+  background-color: var(--color-purple);
+}
+
+.analytics-trend-scroll {
+  overflow-x: auto;
+  padding-block-end: var(--space-1);
+}
+
+.analytics-trend-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  min-block-size: 9rem;
+  padding-block-start: var(--space-3);
+  border-block-end: 1.5px solid var(--color-border-olive);
+}
+
+.analytics-trend-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 4rem;
+}
+
+.analytics-trend-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.3rem;
+  block-size: 6.5rem;
+}
+
+.analytics-trend-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  block-size: 100%;
+  inline-size: 1.35rem;
+}
+
+.analytics-trend-bar {
+  inline-size: 100%;
+  border: 1px solid var(--color-text-primary);
+  border-radius: 3px 3px 0 0;
+}
+
+.analytics-trend-num {
+  font-size: 0.7rem;
+  font-weight: var(--weight-extrabold);
+  color: var(--color-text-primary);
+}
+
+.analytics-trend-bucket {
+  font-size: 0.7rem;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.analytics-table-wrap {
+  overflow-x: auto;
+}
+
+.analytics-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+}
+
+.analytics-table th,
+.analytics-table td {
+  text-align: left;
+  padding: var(--space-2);
+  border-block-end: 1px dashed var(--color-border-olive);
+}
+
+.analytics-table th {
+  font-weight: var(--weight-extrabold);
+  color: var(--color-text-secondary);
+  background-color: var(--color-window-subtle);
+}

@@ -46,6 +46,7 @@ export const PERMISSIONS = [
   'incidents:report',
   'incidents:manage',
   'safety:manage',
+  'analytics:read',
 ] as const;
 
 export const permissionSchema = z.enum(PERMISSIONS);
@@ -65,6 +66,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'incidents:report',
     'incidents:manage',
     'safety:manage',
+    'analytics:read',
   ],
   AUTHOR: [
     'batteries:read',
@@ -91,6 +93,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'sessions:execute',
     'incidents:report',
     'incidents:manage',
+    'analytics:read',
   ],
   SAFETY_OFFICER: [
     'audit:read',
@@ -103,6 +106,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'incidents:report',
     'incidents:manage',
     'safety:manage',
+    'analytics:read',
   ],
   TECHNICIAN: [
     'batteries:read',
