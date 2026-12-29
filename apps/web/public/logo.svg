@@ -1,0 +1,13 @@
+<!--
+  Battery Teardown Intelligence Platform — Original Geometric Brand Mark
+  Construction: 3x3 chequered grid (8x8 unit cells), solid full squares + quarter circles
+  meeting exclusively at single corner points, suggesting the initial "B".
+  Palette: #111827 (charcoal ink on khaki/cream desktop; uses currentColor in UI)
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <rect x="0" y="0" width="8" height="8" fill="#111827" />
+  <path d="M16 0 A8 8 0 0 1 24 8 L16 8 Z" fill="#111827" />
+  <rect x="8" y="8" width="8" height="8" fill="#111827" />
+  <rect x="0" y="16" width="8" height="8" fill="#111827" />
+  <path d="M16 16 L24 16 A8 8 0 0 1 16 24 Z" fill="#111827" />
+</svg>

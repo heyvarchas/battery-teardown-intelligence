@@ -1,20 +1,5 @@
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    Helvetica,
-    Arial,
-    sans-serif;
-  line-height: 1.5;
-  color: #111111;
-  background-color: #ffffff;
-}
+@import './styles/tokens.css';
+@import './styles/reset.css';
+@import './styles/typography.css';
+@import './styles/layout.css';
+@import './styles/shell.css';

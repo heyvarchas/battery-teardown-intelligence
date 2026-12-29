@@ -1,0 +1,438 @@
+/* ==========================================================================
+   Physical 3D Buttons, Overview Window Interior, Purple Tabs & Existing Page Base
+   ========================================================================== */
+
+/* Vertical Stack Helpers */
+.stack-2 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.stack-3 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.stack-4 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.stack-5 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.stack-6 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* Physical 3D Chunky Buttons */
+.btn-3d {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: 2.5rem;
+  padding-block: 0.45rem;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--color-border-strong);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-extrabold);
+  line-height: 1.2;
+  text-decoration: none;
+  color: var(--color-text-primary);
+  user-select: none;
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out,
+    background-color var(--transition-fast);
+}
+
+.btn-3d--sm {
+  min-block-size: 1.875rem;
+  padding-block: 0.25rem;
+  padding-inline: 0.6875rem;
+  font-size: var(--text-xs);
+}
+
+.btn-3d--primary {
+  background-color: var(--color-orange);
+  box-shadow: 0 3px 0 0 var(--color-orange-edge);
+}
+
+.btn-3d--primary:hover {
+  background-color: var(--color-orange-hover);
+}
+
+.btn-3d--primary:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 0 var(--color-orange-edge);
+}
+
+.btn-3d--secondary {
+  background-color: var(--color-white);
+  box-shadow: 0 3px 0 0 var(--color-border-olive);
+}
+
+.btn-3d--secondary:hover {
+  background-color: var(--color-window-subtle);
+}
+
+.btn-3d--secondary:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 0 var(--color-border-olive);
+}
+
+/* Overview Window Interior */
+.overview-window-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-5);
+}
+
+@media (min-width: 48rem) {
+  .overview-window-content {
+    padding: var(--space-6);
+  }
+}
+
+.overview-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+@media (min-width: 52rem) {
+  .overview-top-grid {
+    grid-template-columns: minmax(0, 1.45fr) minmax(17.5rem, 1fr);
+    gap: var(--space-6);
+  }
+}
+
+.overview-brand-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.overview-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+  border-radius: var(--radius-btn);
+  background-color: var(--color-titlebar-bg);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+
+/* Compact "Set Up" Checklist Card */
+.setup-card {
+  background-color: var(--color-window-subtle);
+  border: 1.5px solid var(--color-border-olive);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+.setup-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block-end: var(--space-3);
+  border-block-end: 1px dashed var(--color-border-olive);
+}
+
+.setup-checklist {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.setup-check-item {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
+.setup-checkbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  border-radius: 4px;
+  border: 1.5px solid var(--color-border-strong);
+  background-color: var(--color-white);
+  font-size: 0.7rem;
+  font-weight: var(--weight-extrabold);
+  line-height: 1;
+}
+
+.setup-checkbox--done {
+  background-color: var(--color-titlebar-bg);
+}
+
+.setup-status-note {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.setup-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-block-start: var(--space-2);
+}
+
+@media (min-width: 30rem) {
+  .setup-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Purple Tabbed Panel Section */
+.purple-tabs-section {
+  position: relative;
+}
+
+.purple-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-2);
+}
+
+.purple-tab {
+  min-block-size: 2.375rem;
+  padding-block: 0.45rem;
+  padding-inline: var(--space-4);
+  background-color: var(--color-window-subtle);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  border: 1.5px solid var(--color-border-olive);
+  border-block-end: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.purple-tab:hover {
+  background-color: var(--color-titlebar-bg);
+}
+
+.purple-tab[aria-selected='true'] {
+  background-color: var(--color-purple);
+  color: var(--color-white);
+  border-color: var(--color-purple);
+  font-weight: var(--weight-extrabold);
+}
+
+.purple-tabpanel {
+  position: relative;
+  background-color: var(--color-window-bg);
+  border: 3px solid var(--color-purple);
+  border-radius: 0 var(--radius-md) var(--radius-md) var(--radius-md);
+  padding: var(--space-5);
+  min-block-size: 13.5rem;
+}
+
+.purple-tabpanel-content {
+  padding-inline-end: 0;
+}
+
+@media (min-width: 48rem) {
+  .purple-tabpanel-content {
+    padding-inline-end: 6.5rem;
+  }
+}
+
+/* Module Directory Rows Inside Purple Tab */
+.tab-module-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+@media (min-width: 44rem) {
+  .tab-module-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tab-module-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-window-subtle);
+  border: 1px solid var(--color-border-olive);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.tab-module-link:hover {
+  background-color: var(--color-white);
+  border-color: var(--color-border-strong);
+}
+
+.tab-module-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* Peeking Cartoon Mascot Corner Placement */
+.mascot-peeker {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .mascot-peeker {
+    display: block;
+    position: absolute;
+    inset-inline-end: var(--space-4);
+    inset-block-end: -1px;
+    pointer-events: none;
+  }
+}
+
+/* Clean Key-Value Spec Rows (Shared with Existing Unredesigned Pages) */
+.detail-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-2);
+  border-block-end: 1px dashed var(--color-border-olive);
+}
+
+.detail-row:first-child {
+  padding-block-start: 0;
+}
+
+.detail-row:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+.detail-term {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary);
+}
+
+.detail-value {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-primary);
+  text-align: end;
+}
+
+/* ==========================================================================
+   Preserved Compatibility Styles for Other Pages (Not Redesigned Yet)
+   ========================================================================== */
+
+.page-container {
+  inline-size: 100%;
+  padding: var(--space-5);
+}
+
+.section-header .page-container {
+  padding-block-end: var(--space-2);
+}
+
+.section-header-card {
+  padding-block-end: var(--space-4);
+  border-block-end: 1.5px solid var(--color-titlebar-bg);
+}
+
+.asymmetric-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 52rem) {
+  .asymmetric-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .span-8 {
+    grid-column: span 8;
+  }
+
+  .span-4 {
+    grid-column: span 4;
+  }
+}
+
+.card,
+.card--large {
+  background-color: var(--color-window-subtle);
+  border: 1.5px solid var(--color-border-olive);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+}
+
+.pill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.badge-pill {
+  display: inline-flex;
+  align-items: center;
+  padding-block: 0.2rem;
+  padding-inline: 0.65rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  background-color: var(--color-titlebar-bg);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-olive);
+}
+
+.icon-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-titlebar-bg);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-olive);
+}
