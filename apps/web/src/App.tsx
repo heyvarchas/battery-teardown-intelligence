@@ -4,6 +4,7 @@ import { AppShell } from './components/AppShell';
 import { AuthProvider } from './context/AuthContext';
 import { getRouteById, resolveRouteFromHash, type RouteId } from './navigation/routes';
 import { BatteryCataloguePage } from './pages/BatteryCataloguePage';
+import { IncidentsPage } from './pages/IncidentsPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { ProceduresPage } from './pages/ProceduresPage';
 import { SectionPlaceholderPage } from './pages/SectionPlaceholderPage';
@@ -52,6 +53,8 @@ function WorkspaceApp() {
         <ProceduresPage onNavigate={navigate} />
       ) : activeRoute === 'teardown-sessions' ? (
         <TeardownSessionsPage onNavigate={navigate} />
+      ) : activeRoute === 'incidents' ? (
+        <IncidentsPage onNavigate={navigate} />
       ) : activeRoute === 'settings' ? (
         <SettingsPage />
       ) : (

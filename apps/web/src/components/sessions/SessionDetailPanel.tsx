@@ -1,7 +1,14 @@
 import {
+  INCIDENT_CLASSIFICATION_LABELS,
+  INCIDENT_CLASSIFICATIONS,
+  INCIDENT_SEVERITIES,
+  isObservationEligibleForIncident,
   OBSERVATION_TYPE_LABELS,
   SESSION_OBSERVATION_TYPES,
+  type CreateIncidentFromObservationInput,
   type CreateSessionObservationInput,
+  type IncidentClassification,
+  type IncidentSeverity,
   type SessionEvent,
   type SessionObservationType,
   type TeardownSessionDetail,
@@ -14,12 +21,15 @@ interface SessionDetailPanelProps {
   events: SessionEvent[];
   canManage: boolean;
   canExecuteThisSession: boolean;
+  canReportIncident: boolean;
   onStart: () => Promise<void>;
   onPause: () => Promise<void>;
   onResume: () => Promise<void>;
   onComplete: (summary?: string) => Promise<void>;
   onCancel: (reason: string) => Promise<void>;
   onRecordObservation: (input: CreateSessionObservationInput) => Promise<void>;
+  onCreateIncidentFromObservation: (input: CreateIncidentFromObservationInput) => Promise<string>;
+  onOpenIncidents: () => void;
 }
 
 const SESSION_STATUS_CLASS: Record<TeardownSessionStatus, string> = {
@@ -49,12 +59,15 @@ export function SessionDetailPanel({
   events,
   canManage,
   canExecuteThisSession,
+  canReportIncident,
   onStart,
   onPause,
   onResume,
   onComplete,
   onCancel,
   onRecordObservation,
+  onCreateIncidentFromObservation,
+  onOpenIncidents,
 }: SessionDetailPanelProps) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -69,6 +82,13 @@ export function SessionDetailPanel({
   const [obsDesc, setObsDesc] = useState('');
   const [obsRefLabel, setObsRefLabel] = useState('');
   const [obsRefId, setObsRefId] = useState('');
+
+  const [escalatingObsId, setEscalatingObsId] = useState<string | null>(null);
+  const [incCode, setIncCode] = useState('');
+  const [incTitle, setIncTitle] = useState('');
+  const [incClass, setIncClass] = useState<IncidentClassification | ''>('');
+  const [incSeverity, setIncSeverity] = useState<IncidentSeverity | ''>('');
+  const [escalatedMessage, setEscalatedMessage] = useState<string | null>(null);
 
   const runAction = async (fn: () => Promise<void>) => {
     setActionError(null);
@@ -127,6 +147,36 @@ export function SessionDetailPanel({
       setObsDesc('');
       setObsRefLabel('');
       setObsRefId('');
+    });
+  };
+
+  const handleEscalateSubmit = async (event: React.FormEvent, observationId: string) => {
+    event.preventDefault();
+    if (!incClass) {
+      setActionError('Explicitly select an incident classification.');
+      return;
+    }
+    if (!incSeverity) {
+      setActionError('Explicitly select an incident severity.');
+      return;
+    }
+
+    await runAction(async () => {
+      const createdCode = await onCreateIncidentFromObservation({
+        sessionId: session.id,
+        observationId,
+        incidentCode: incCode.trim().toUpperCase(),
+        title: incTitle.trim(),
+        classification: incClass,
+        severity: incSeverity,
+        isDemo: session.isDemo,
+      });
+      setEscalatingObsId(null);
+      setIncCode('');
+      setIncTitle('');
+      setIncClass('');
+      setIncSeverity('');
+      setEscalatedMessage(`Incident ${createdCode} created from observation.`);
     });
   };
 
@@ -388,30 +438,167 @@ export function SessionDetailPanel({
           Observations ({session.observations.length}) — append-only log
         </h3>
 
+        {escalatedMessage ? (
+          <div className="demo-notice" role="status">
+            <span>{escalatedMessage} </span>
+            <button
+              type="button"
+              className="btn-3d btn-3d--secondary btn-3d--sm"
+              onClick={onOpenIncidents}
+            >
+              View in Incidents
+            </button>
+          </div>
+        ) : null}
+
         {session.observations.length === 0 ? (
           <p className="type-small">No observations recorded yet.</p>
         ) : (
           <ol className="proc-step-list">
-            {session.observations.map((obs) => (
-              <li key={obs.id} className="proc-subcard stack-1">
-                <div className="catalogue-item-top">
-                  <span className="badge-pill">{OBSERVATION_TYPE_LABELS[obs.observationType]}</span>
-                  <span className="setup-status-note">
-                    {obs.recordedBy.displayName} · {formatDate(obs.recordedAt)}
-                  </span>
-                </div>
-                <p className="type-small">{obs.description}</p>
-                {obs.referenceMetadata &&
-                (obs.referenceMetadata.label || obs.referenceMetadata.referenceId) ? (
-                  <p className="setup-status-note">
-                    Ref:{' '}
-                    {[obs.referenceMetadata.label, obs.referenceMetadata.referenceId]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                ) : null}
-              </li>
-            ))}
+            {session.observations.map((obs) => {
+              const canEscalate =
+                canReportIncident && isObservationEligibleForIncident(obs.observationType);
+              const isEscalating = escalatingObsId === obs.id;
+
+              return (
+                <li key={obs.id} className="proc-subcard stack-2">
+                  <div className="catalogue-item-top">
+                    <span className="badge-pill">
+                      {OBSERVATION_TYPE_LABELS[obs.observationType]}
+                    </span>
+                    <span className="setup-status-note">
+                      {obs.recordedBy.displayName} · {formatDate(obs.recordedAt)}
+                    </span>
+                  </div>
+                  <p className="type-small">{obs.description}</p>
+                  {obs.referenceMetadata &&
+                  (obs.referenceMetadata.label || obs.referenceMetadata.referenceId) ? (
+                    <p className="setup-status-note">
+                      Ref:{' '}
+                      {[obs.referenceMetadata.label, obs.referenceMetadata.referenceId]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  ) : null}
+
+                  {canEscalate ? (
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="btn-3d btn-3d--secondary btn-3d--sm"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setActionError(null);
+                          setEscalatedMessage(null);
+                          setEscalatingObsId(isEscalating ? null : obs.id);
+                        }}
+                      >
+                        {isEscalating ? 'Hide incident form' : 'Create incident from observation'}
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {isEscalating ? (
+                    <form
+                      className="proc-subcard stack-3"
+                      onSubmit={(e) => {
+                        void handleEscalateSubmit(e, obs.id);
+                      }}
+                    >
+                      <strong className="type-label">Escalate observation to incident</strong>
+                      <div className="form-grid">
+                        <div className="form-field">
+                          <label htmlFor={`esc-code-${obs.id}`} className="form-label">
+                            Incident code <span aria-hidden="true">*</span>
+                          </label>
+                          <input
+                            id={`esc-code-${obs.id}`}
+                            type="text"
+                            className="form-input"
+                            value={incCode}
+                            onChange={(e) => setIncCode(e.target.value)}
+                            placeholder="e.g. DEMO-INC-001"
+                            required
+                          />
+                        </div>
+                        <div className="form-field">
+                          <label htmlFor={`esc-title-${obs.id}`} className="form-label">
+                            Title <span aria-hidden="true">*</span>
+                          </label>
+                          <input
+                            id={`esc-title-${obs.id}`}
+                            type="text"
+                            className="form-input"
+                            value={incTitle}
+                            onChange={(e) => setIncTitle(e.target.value)}
+                            placeholder="Concise incident title"
+                            required
+                          />
+                        </div>
+                        <div className="form-field">
+                          <label htmlFor={`esc-class-${obs.id}`} className="form-label">
+                            Classification <span aria-hidden="true">*</span>
+                          </label>
+                          <select
+                            id={`esc-class-${obs.id}`}
+                            className="form-input"
+                            value={incClass}
+                            onChange={(e) =>
+                              setIncClass(e.target.value as IncidentClassification | '')
+                            }
+                            required
+                          >
+                            <option value="">Select classification...</option>
+                            {INCIDENT_CLASSIFICATIONS.map((c) => (
+                              <option key={c} value={c}>
+                                {INCIDENT_CLASSIFICATION_LABELS[c]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-field">
+                          <label htmlFor={`esc-sev-${obs.id}`} className="form-label">
+                            Severity <span aria-hidden="true">*</span>
+                          </label>
+                          <select
+                            id={`esc-sev-${obs.id}`}
+                            className="form-input"
+                            value={incSeverity}
+                            onChange={(e) =>
+                              setIncSeverity(e.target.value as IncidentSeverity | '')
+                            }
+                            required
+                          >
+                            <option value="">Select severity...</option>
+                            {INCIDENT_SEVERITIES.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <div className="form-actions">
+                        <button
+                          type="submit"
+                          className="btn-3d btn-3d--primary btn-3d--sm"
+                          disabled={isBusy}
+                        >
+                          Confirm escalation
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-3d btn-3d--secondary btn-3d--sm"
+                          onClick={() => setEscalatingObsId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : null}
+                </li>
+              );
+            })}
           </ol>
         )}
 

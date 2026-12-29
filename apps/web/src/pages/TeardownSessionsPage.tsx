@@ -3,6 +3,7 @@ import {
   type ActorSummary,
   type ApprovedProcedureView,
   type BatteryPack,
+  type CreateIncidentFromObservationInput,
   type CreateSessionObservationInput,
   type CreateTeardownSessionInput,
   type SessionEvent,
@@ -13,6 +14,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 
 import { ApiClientError, listBatteries } from '../api/batteries';
+import { createIncidentFromObservation } from '../api/incidents';
 import { listApprovedProcedures } from '../api/procedures';
 import {
   cancelSession,
@@ -333,6 +335,7 @@ export function TeardownSessionsPage({ onNavigate }: TeardownSessionsPageProps) 
                   events={selectedEvents}
                   canManage={canManage}
                   canExecuteThisSession={canExecuteSelected}
+                  canReportIncident={can('incidents:report')}
                   onStart={async () => {
                     const updated = await startSession(selectedDetail.id);
                     await refreshAfterMutation(updated);
@@ -358,6 +361,13 @@ export function TeardownSessionsPage({ onNavigate }: TeardownSessionsPageProps) 
                     await loadSelectedSession(selectedDetail.id);
                     await loadSessions();
                   }}
+                  onCreateIncidentFromObservation={async (
+                    input: CreateIncidentFromObservationInput,
+                  ) => {
+                    const created = await createIncidentFromObservation(input);
+                    return created.incidentCode;
+                  }}
+                  onOpenIncidents={() => onNavigate('incidents')}
                 />
               ) : (
                 <div className="catalogue-state-box">

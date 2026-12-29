@@ -51,6 +51,38 @@ enum SessionObservationType {
   OTHER
 }
 
+enum IncidentClassification {
+  ANOMALY
+  EQUIPMENT_FAILURE
+  PROCESS_DEVIATION
+  SAFETY_CONCERN
+  DATA_INTEGRITY
+  OTHER
+}
+
+enum IncidentSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  OPEN
+  ACKNOWLEDGED
+  UNDER_INVESTIGATION
+  RESOLVED
+  CLOSED
+}
+
+enum IncidentNoteType {
+  INVESTIGATION_UPDATE
+  EVIDENCE_REFERENCE
+  SAFETY_ASSESSMENT
+  COORDINATION
+  OTHER
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique @db.VarChar(255)
@@ -77,8 +109,16 @@ model User {
   startedTeardowns     TeardownSession[]    @relation("TeardownStartedBy")
   completedTeardowns   TeardownSession[]    @relation("TeardownCompletedBy")
   cancelledTeardowns   TeardownSession[]    @relation("TeardownCancelledBy")
-  recordedObservations SessionObservation[] @relation("ObservationRecordedBy")
-  sessionEvents        SessionEvent[]       @relation("SessionEventActor")
+  recordedObservations  SessionObservation[] @relation("ObservationRecordedBy")
+  sessionEvents         SessionEvent[]       @relation("SessionEventActor")
+  reportedIncidents     Incident[]           @relation("IncidentReporter")
+  assignedIncidents     Incident[]           @relation("IncidentInvestigator")
+  acknowledgedIncidents Incident[]           @relation("IncidentAcknowledgedBy")
+  resolvedIncidents     Incident[]           @relation("IncidentResolvedBy")
+  closedIncidents       Incident[]           @relation("IncidentClosedBy")
+  reopenedIncidents     Incident[]           @relation("IncidentReopenedBy")
+  incidentNotes         IncidentNote[]       @relation("IncidentNoteAuthor")
+  incidentEvents        IncidentEvent[]      @relation("IncidentEventActor")
 
   @@map("users")
 }
@@ -151,6 +191,7 @@ model BatteryPack {
   updatedBy        User?             @relation("BatteryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   procedures       Procedure[]
   teardownSessions TeardownSession[]
+  incidents        Incident[]
 
   @@index([manufacturer])
   @@index([modelName])
@@ -266,6 +307,7 @@ model TeardownSession {
   cancelledBy      User?                @relation("TeardownCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
   observations     SessionObservation[]
   events           SessionEvent[]
+  incidents        Incident[]
 
   @@index([status])
   @@index([assignedOperatorId])
@@ -285,6 +327,7 @@ model SessionObservation {
 
   session    TeardownSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
   recordedBy User            @relation("ObservationRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  incidents  Incident[]
 
   @@index([sessionId, recordedAt])
   @@index([recordedById])
@@ -306,4 +349,89 @@ model SessionEvent {
 
   @@index([sessionId, createdAt])
   @@map("session_events")
+}
+
+model Incident {
+  id                     String                 @id @default(uuid()) @db.Uuid
+  incidentCode           String                 @unique @map("incident_code") @db.VarChar(60)
+  title                  String                 @db.VarChar(180)
+  description            String                 @db.Text
+  classification         IncidentClassification
+  severity               IncidentSeverity
+  status                 IncidentStatus         @default(OPEN)
+  teardownSessionId      String?                @map("teardown_session_id") @db.Uuid
+  sessionObservationId   String?                @map("session_observation_id") @db.Uuid
+  batteryPackId          String?                @map("battery_pack_id") @db.Uuid
+  reporterId             String                 @map("reporter_id") @db.Uuid
+  assignedInvestigatorId String?                @map("assigned_investigator_id") @db.Uuid
+  acknowledgedById       String?                @map("acknowledged_by_id") @db.Uuid
+  resolvedById           String?                @map("resolved_by_id") @db.Uuid
+  closedById             String?                @map("closed_by_id") @db.Uuid
+  reopenedById           String?                @map("reopened_by_id") @db.Uuid
+  acknowledgedAt         DateTime?              @map("acknowledged_at") @db.Timestamptz(6)
+  resolvedAt             DateTime?              @map("resolved_at") @db.Timestamptz(6)
+  closedAt               DateTime?              @map("closed_at") @db.Timestamptz(6)
+  reopenedAt             DateTime?              @map("reopened_at") @db.Timestamptz(6)
+  resolutionSummary      String?                @map("resolution_summary") @db.Text
+  reopenReason           String?                @map("reopen_reason") @db.Text
+  isDemo                 Boolean                @default(false) @map("is_demo")
+  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  teardownSession      TeardownSession?    @relation(fields: [teardownSessionId], references: [id], onDelete: Restrict)
+  sessionObservation   SessionObservation? @relation(fields: [sessionObservationId], references: [id], onDelete: Restrict)
+  batteryPack          BatteryPack?        @relation(fields: [batteryPackId], references: [id], onDelete: Restrict)
+  reporter             User                @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  assignedInvestigator User?               @relation("IncidentInvestigator", fields: [assignedInvestigatorId], references: [id], onDelete: Restrict)
+  acknowledgedBy       User?               @relation("IncidentAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  resolvedBy           User?               @relation("IncidentResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  closedBy             User?               @relation("IncidentClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  reopenedBy           User?               @relation("IncidentReopenedBy", fields: [reopenedById], references: [id], onDelete: SetNull)
+  notes                IncidentNote[]
+  events               IncidentEvent[]
+
+  @@index([status])
+  @@index([severity])
+  @@index([classification])
+  @@index([teardownSessionId])
+  @@index([sessionObservationId])
+  @@index([batteryPackId])
+  @@index([reporterId])
+  @@index([assignedInvestigatorId])
+  @@map("incidents")
+}
+
+model IncidentNote {
+  id          String           @id @default(uuid()) @db.Uuid
+  incidentId  String           @map("incident_id") @db.Uuid
+  noteType    IncidentNoteType @map("note_type")
+  description String           @db.Text
+  metadata    Json?
+  authorId    String           @map("author_id") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  author   User     @relation("IncidentNoteAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([incidentId, createdAt])
+  @@index([authorId])
+  @@map("incident_notes")
+}
+
+model IncidentEvent {
+  id          String          @id @default(uuid()) @db.Uuid
+  incidentId  String          @map("incident_id") @db.Uuid
+  eventType   String          @map("event_type") @db.VarChar(60)
+  fromStatus  IncidentStatus? @map("from_status")
+  toStatus    IncidentStatus? @map("to_status")
+  description String          @db.Text
+  metadata    Json?
+  actorUserId String          @map("actor_user_id") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  actor    User     @relation("IncidentEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([incidentId, createdAt])
+  @@map("incident_events")
 }

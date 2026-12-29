@@ -43,6 +43,7 @@ export const PERMISSIONS = [
   'procedures:archive',
   'sessions:manage',
   'sessions:execute',
+  'incidents:report',
   'incidents:manage',
   'safety:manage',
 ] as const;
@@ -61,6 +62,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'procedures:archive',
     'sessions:manage',
     'sessions:execute',
+    'incidents:report',
     'incidents:manage',
     'safety:manage',
   ],
@@ -87,6 +89,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'procedures:archive',
     'sessions:manage',
     'sessions:execute',
+    'incidents:report',
     'incidents:manage',
   ],
   SAFETY_OFFICER: [
@@ -97,10 +100,16 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'procedures:read_all',
     'procedures:review',
     'procedures:archive',
+    'incidents:report',
     'incidents:manage',
     'safety:manage',
   ],
-  TECHNICIAN: ['batteries:read', 'procedures:read_approved', 'sessions:execute'],
+  TECHNICIAN: [
+    'batteries:read',
+    'procedures:read_approved',
+    'sessions:execute',
+    'incidents:report',
+  ],
 };
 
 export function getEffectivePermissions(roles: readonly Role[]): Permission[] {
