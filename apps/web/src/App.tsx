@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext';
 import { getRouteById, resolveRouteFromHash, type RouteId } from './navigation/routes';
 import { BatteryCataloguePage } from './pages/BatteryCataloguePage';
 import { OverviewPage } from './pages/OverviewPage';
+import { ProceduresPage } from './pages/ProceduresPage';
 import { SectionPlaceholderPage } from './pages/SectionPlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -46,6 +47,8 @@ function WorkspaceApp() {
         <OverviewPage onNavigate={navigate} />
       ) : activeRoute === 'battery-catalogue' ? (
         <BatteryCataloguePage onNavigate={navigate} />
+      ) : activeRoute === 'procedures' ? (
+        <ProceduresPage onNavigate={navigate} />
       ) : activeRoute === 'settings' ? (
         <SettingsPage />
       ) : (

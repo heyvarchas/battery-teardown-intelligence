@@ -16,6 +16,25 @@ enum Role {
   TECHNICIAN
 }
 
+enum ProcedureLifecycleStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum ReviewDecision {
+  APPROVED
+  REJECTED
+}
+
+enum ContentOrigin {
+  HUMAN_AUTHORED
+  DEMO_SYNTHETIC
+  AI_ASSISTED
+}
+
 model User {
   id           String     @id @default(uuid()) @db.Uuid
   email        String     @unique @db.VarChar(255)
@@ -25,11 +44,18 @@ model User {
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  roles            UserRole[]
-  sessions         Session[]
-  auditLogs        AuditLog[]    @relation("AuditActor")
-  createdBatteries BatteryPack[] @relation("BatteryCreatedBy")
-  updatedBatteries BatteryPack[] @relation("BatteryUpdatedBy")
+  roles                 UserRole[]
+  sessions              Session[]
+  auditLogs             AuditLog[]         @relation("AuditActor")
+  createdBatteries      BatteryPack[]      @relation("BatteryCreatedBy")
+  updatedBatteries      BatteryPack[]      @relation("BatteryUpdatedBy")
+  createdProcedures     Procedure[]        @relation("ProcedureCreatedBy")
+  archivedProcedures    Procedure[]        @relation("ProcedureArchivedBy")
+  authoredVersions      ProcedureVersion[] @relation("ProcedureVersionAuthor")
+  submittedVersions     ProcedureVersion[] @relation("ProcedureVersionSubmittedBy")
+  approvedVersions      ProcedureVersion[] @relation("ProcedureVersionApprovedBy")
+  rejectedVersions      ProcedureVersion[] @relation("ProcedureVersionRejectedBy")
+  procedureReviews      ProcedureReview[]  @relation("ProcedureReviewer")
 
   @@map("users")
 }
@@ -98,10 +124,89 @@ model BatteryPack {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  createdBy User? @relation("BatteryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy User? @relation("BatteryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy  User?       @relation("BatteryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy  User?       @relation("BatteryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  procedures Procedure[]
 
   @@index([manufacturer])
   @@index([modelName])
   @@map("battery_packs")
+}
+
+model Procedure {
+  id                String    @id @default(uuid()) @db.Uuid
+  code              String    @unique @db.VarChar(60)
+  title             String    @db.VarChar(180)
+  summary           String?   @db.Text
+  batteryPackId     String?   @map("battery_pack_id") @db.Uuid
+  batteryModelLabel String?   @map("battery_model_label") @db.VarChar(180)
+  isDemo            Boolean   @default(false) @map("is_demo")
+  isArchived        Boolean   @default(false) @map("is_archived")
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(6)
+  archivedById      String?   @map("archived_by_id") @db.Uuid
+  createdById       String    @map("created_by_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  batteryPack BatteryPack?       @relation(fields: [batteryPackId], references: [id], onDelete: SetNull)
+  createdBy   User               @relation("ProcedureCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  archivedBy  User?              @relation("ProcedureArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
+  versions    ProcedureVersion[]
+
+  @@index([batteryPackId])
+  @@index([isArchived])
+  @@map("procedures")
+}
+
+model ProcedureVersion {
+  id               String                   @id @default(uuid()) @db.Uuid
+  procedureId      String                   @map("procedure_id") @db.Uuid
+  versionNumber    Int                      @map("version_number")
+  status           ProcedureLifecycleStatus @default(DRAFT)
+  scope            String                   @db.Text
+  steps            Json
+  sourceReferences Json                     @map("source_references")
+  changeSummary    String?                  @map("change_summary") @db.Text
+  contentOrigin    ContentOrigin            @default(HUMAN_AUTHORED) @map("content_origin")
+  isAiGenerated    Boolean                  @default(false) @map("is_ai_generated")
+  contentHash      String                   @map("content_hash") @db.VarChar(64)
+  authorId         String                   @map("author_id") @db.Uuid
+  submittedAt      DateTime?                @map("submitted_at") @db.Timestamptz(6)
+  submittedById    String?                  @map("submitted_by_id") @db.Uuid
+  approvedAt       DateTime?                @map("approved_at") @db.Timestamptz(6)
+  approvedById     String?                  @map("approved_by_id") @db.Uuid
+  rejectedAt       DateTime?                @map("rejected_at") @db.Timestamptz(6)
+  rejectedById     String?                  @map("rejected_by_id") @db.Uuid
+  archivedAt       DateTime?                @map("archived_at") @db.Timestamptz(6)
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  procedure   Procedure         @relation(fields: [procedureId], references: [id], onDelete: Cascade)
+  author      User              @relation("ProcedureVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  submittedBy User?             @relation("ProcedureVersionSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  approvedBy  User?             @relation("ProcedureVersionApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectedBy  User?             @relation("ProcedureVersionRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
+  reviews     ProcedureReview[]
+
+  @@unique([procedureId, versionNumber])
+  @@index([procedureId, status])
+  @@index([status])
+  @@map("procedure_versions")
+}
+
+model ProcedureReview {
+  id                  String         @id @default(uuid()) @db.Uuid
+  procedureVersionId  String         @map("procedure_version_id") @db.Uuid
+  reviewerId          String         @map("reviewer_id") @db.Uuid
+  decision            ReviewDecision
+  comments            String         @db.Text
+  verifiedContentHash String         @map("verified_content_hash") @db.VarChar(64)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  procedureVersion ProcedureVersion @relation(fields: [procedureVersionId], references: [id], onDelete: Cascade)
+  reviewer         User             @relation("ProcedureReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([procedureVersionId])
+  @@index([reviewerId])
+  @@map("procedure_reviews")
 }

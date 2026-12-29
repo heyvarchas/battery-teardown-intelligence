@@ -14,15 +14,21 @@ import {
   defaultBatteryRepository,
   type BatteryRepository,
 } from './repositories/batteryRepository.js';
+import {
+  defaultProcedureRepository,
+  type ProcedureRepository,
+} from './repositories/procedureRepository.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createBatteriesRouter } from './routes/batteries.js';
 import { healthRouter } from './routes/health.js';
+import { createProceduresRouter } from './routes/procedures.js';
 
 export interface CreateAppOptions {
   batteryRepository?: BatteryRepository;
   authRepository?: AuthRepository;
   auditRepository?: AuditRepository;
+  procedureRepository?: ProcedureRepository;
   now?: () => Date;
   sessionTtlMs?: number;
   authSecret?: string;
@@ -33,6 +39,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const batteryRepository = options.batteryRepository ?? defaultBatteryRepository;
   const authRepository = options.authRepository ?? defaultAuthRepository;
   const auditRepository = options.auditRepository ?? defaultAuditRepository;
+  const procedureRepository = options.procedureRepository ?? defaultProcedureRepository;
 
   app.disable('x-powered-by');
   app.use(
@@ -63,6 +70,14 @@ export function createApp(options: CreateAppOptions = {}): Express {
   );
   app.use('/api/admin', createAdminRouter({ authRepository, auditRepository }));
   app.use('/api/batteries', createBatteriesRouter(batteryRepository, auditRepository));
+  app.use(
+    '/api/procedures',
+    createProceduresRouter({
+      procedureRepository,
+      auditRepository,
+      now: options.now,
+    }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);
