@@ -22,6 +22,7 @@ import { generateSessionToken, hashSessionToken } from '../auth/sessionTokens.js
 import { env } from '../config/env.js';
 import { requireActiveOrganization, requireAuth, requirePermission } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 import {
   buildPublicUser,
   type AuditRepository,
@@ -37,6 +38,8 @@ export interface OrganizationsRouterOptions {
   notificationService?: NotificationService;
   now?: () => Date;
   authSecret?: string;
+  rateLimitWindowMs?: number;
+  rateLimitMax?: number;
 }
 
 export function createOrganizationsRouter(options: OrganizationsRouterOptions): Router {
@@ -44,6 +47,13 @@ export function createOrganizationsRouter(options: OrganizationsRouterOptions): 
   const { authRepository, organizationRepository, auditRepository, notificationService } = options;
   const getNow = options.now ?? (() => new Date());
   const authSecret = options.authSecret ?? env.authSecret;
+
+  const invitationAcceptLimiter = createRateLimiter({
+    windowMs: options.rateLimitWindowMs ?? env.rateLimitAuthWindowMs,
+    maxRequests: options.rateLimitMax ?? env.rateLimitAuthMax,
+    keyPrefix: 'org:invite-accept',
+    now: getNow,
+  });
 
   // List organizations the authenticated user belongs to
   router.get('/', requireAuth, (req, res) => {
@@ -138,8 +148,8 @@ export function createOrganizationsRouter(options: OrganizationsRouterOptions): 
     res.status(200).json(payload);
   });
 
-  // Accept an organization invitation by raw token (authenticated user)
-  router.post('/invitations/accept', requireAuth, async (req, res) => {
+  // Accept an organization invitation by raw token (authenticated user, rate-limited)
+  router.post('/invitations/accept', invitationAcceptLimiter, requireAuth, async (req, res) => {
     const { token } = acceptOrganizationInvitationSchema.parse(req.body);
     const now = getNow();
     const actor = req.auth!.user;

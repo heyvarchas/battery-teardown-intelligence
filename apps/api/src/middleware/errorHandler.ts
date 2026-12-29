@@ -4,6 +4,7 @@ import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
 
 import { env } from '../config/env.js';
+import { logger } from '../observability/logger.js';
 
 export class AppError extends Error {
   public readonly statusCode: number;
@@ -44,7 +45,7 @@ export const notFoundHandler: RequestHandler = (req, _res, next) => {
   next(new AppError(404, 'NOT_FOUND', `Route not found: ${req.method} ${req.originalUrl}`));
 };
 
-export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
+export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   if (res.headersSent) {
     next(err);
     return;
@@ -101,14 +102,20 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   ) {
     statusCode = 503;
     code = 'DATABASE_UNAVAILABLE';
-    message =
-      'Database service is unavailable. Verify PostgreSQL is running and DATABASE_URL is configured.';
-  } else if (err instanceof Error && env.nodeEnv !== 'production') {
+    message = 'Database service is temporarily unavailable.';
+  } else if (err instanceof Error && !env.isStrictEnv) {
     message = err.message;
   }
 
   if (statusCode >= 500) {
-    console.error('[api:error]', err);
+    logger.error('api.unhandled_error', {
+      requestId: req.requestId,
+      method: req.method,
+      path: req.path,
+      statusCode,
+      code,
+      error: err,
+    });
   }
 
   const response: ApiErrorResponse = {

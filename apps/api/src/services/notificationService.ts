@@ -299,7 +299,7 @@ export class NotificationService {
         const hasAccess =
           decision === 'APPROVED'
             ? hasPermission(member.roles, 'procedures:read_all') ||
-            hasPermission(member.roles, 'procedures:read_approved')
+              hasPermission(member.roles, 'procedures:read_approved')
             : hasPermission(member.roles, 'procedures:read_all');
         if (!hasAccess) continue;
 
@@ -433,7 +433,7 @@ export class NotificationService {
         const allowed = candidate.requiresManage
           ? hasPermission(member.roles, 'sessions:manage')
           : hasPermission(member.roles, 'sessions:execute') ||
-          hasPermission(member.roles, 'sessions:manage');
+            hasPermission(member.roles, 'sessions:manage');
         if (!allowed) continue;
 
         entries.push({

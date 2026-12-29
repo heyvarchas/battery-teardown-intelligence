@@ -16,6 +16,7 @@ import {
 import { env } from '../config/env.js';
 import { requireAuth, resolveActiveMembership } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 import {
   buildPublicUser,
   type AuditRepository,
@@ -30,6 +31,10 @@ export interface AuthRouterOptions {
   now?: () => Date;
   sessionTtlMs?: number;
   authSecret?: string;
+  allowFirstUserBootstrap?: boolean;
+  allowPublicRegistration?: boolean;
+  rateLimitWindowMs?: number;
+  rateLimitMax?: number;
 }
 
 export function createAuthRouter(options: AuthRouterOptions): Router {
@@ -38,8 +43,27 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
   const getNow = options.now ?? (() => new Date());
   const sessionTtlMs = options.sessionTtlMs ?? env.sessionTtlMs;
   const authSecret = options.authSecret ?? env.authSecret;
+  // Never allow uncontrolled first-user admin bootstrap in staging or production
+  const allowFirstUserBootstrap = env.isStrictEnv
+    ? false
+    : (options.allowFirstUserBootstrap ?? env.allowFirstUserBootstrap);
+  const allowPublicRegistration = options.allowPublicRegistration ?? env.allowPublicRegistration;
 
-  router.post('/register', async (req, res) => {
+  const loginRateLimiter = createRateLimiter({
+    windowMs: options.rateLimitWindowMs ?? env.rateLimitAuthWindowMs,
+    maxRequests: options.rateLimitMax ?? env.rateLimitAuthMax,
+    keyPrefix: 'auth:login',
+    now: getNow,
+  });
+
+  const registerRateLimiter = createRateLimiter({
+    windowMs: options.rateLimitWindowMs ?? env.rateLimitAuthWindowMs,
+    maxRequests: options.rateLimitMax ?? env.rateLimitAuthMax,
+    keyPrefix: 'auth:register',
+    now: getNow,
+  });
+
+  router.post('/register', registerRateLimiter, async (req, res) => {
     const input = registerSchema.parse(req.body);
     const now = getNow();
 
@@ -85,11 +109,25 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
       invitedById = invitation.invitedById;
       acceptedInvitationId = invitation.id;
     } else {
-      const defaultOrg = await authRepository.ensureDefaultOrganization();
       const userCount = await authRepository.countUsers();
+      if (userCount === 0 && !allowFirstUserBootstrap) {
+        throw new AppError(
+          403,
+          'BOOTSTRAP_REQUIRED',
+          'Platform administrator bootstrap is required before accounts can be registered. Run the controlled CLI bootstrap.',
+        );
+      }
+      if (!allowPublicRegistration) {
+        throw new AppError(
+          403,
+          'INVITATION_REQUIRED',
+          'Registration requires a valid organization invitation token.',
+        );
+      }
+      const defaultOrg = await authRepository.ensureDefaultOrganization();
       targetOrgId = defaultOrg.id;
-      isPlatformAdmin = userCount === 0;
-      assignedRoles = userCount === 0 ? ['ADMINISTRATOR'] : ['TECHNICIAN'];
+      isPlatformAdmin = userCount === 0 && allowFirstUserBootstrap;
+      assignedRoles = isPlatformAdmin ? ['ADMINISTRATOR'] : ['TECHNICIAN'];
     }
 
     const passwordHash = await hashPassword(input.password);
@@ -151,7 +189,7 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
     res.status(201).json(payload);
   });
 
-  router.post('/login', async (req, res) => {
+  router.post('/login', loginRateLimiter, async (req, res) => {
     const input = loginSchema.parse(req.body);
     const found = await authRepository.findUserByEmail(input.email);
 

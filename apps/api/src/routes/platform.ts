@@ -9,18 +9,20 @@ import { Router } from 'express';
 
 import { requireAuth, requirePlatformAdmin } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
+import type { MetricsRegistry } from '../observability/metrics.js';
 import type { AuditRepository } from '../repositories/authRepository.js';
 import type { OrganizationRepository } from '../repositories/organizationRepository.js';
 
 export interface PlatformRouterOptions {
   organizationRepository: OrganizationRepository;
   auditRepository: AuditRepository;
+  metrics?: MetricsRegistry;
   now?: () => Date;
 }
 
 export function createPlatformRouter(options: PlatformRouterOptions): Router {
   const router = Router();
-  const { organizationRepository, auditRepository } = options;
+  const { organizationRepository, auditRepository, metrics } = options;
   const getNow = options.now ?? (() => new Date());
 
   // Platform administration is strictly separated from organization-level operational permissions
@@ -105,6 +107,25 @@ export function createPlatformRouter(options: PlatformRouterOptions): Router {
     });
 
     res.status(200).json(organizationSummarySchema.parse(updated));
+  });
+
+  // Operational request/error/security metrics (Platform Admin only, no tenant data or secrets)
+  router.get('/metrics', (_req, res) => {
+    res.status(200).json(
+      metrics?.snapshot() ?? {
+        startedAt: new Date().toISOString(),
+        uptimeSeconds: Math.floor(process.uptime()),
+        requestsTotal: 0,
+        status2xx: 0,
+        status3xx: 0,
+        status4xx: 0,
+        status5xx: 0,
+        authFailuresTotal: 0,
+        rateLimitedTotal: 0,
+        csrfBlockedTotal: 0,
+        averageDurationMs: 0,
+      },
+    );
   });
 
   // Platform-level audit logs only (never leaks tenant-private operational audit logs)

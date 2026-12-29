@@ -1,0 +1,127 @@
+# Production / Controlled Pilot Deployment Stack
+# Usage:
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+# Never commit .env.production or secrets to version control.
+# See docs/deployment.md for full deployment, TLS termination, and bootstrap instructions.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-battery_teardown}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in deployment env}
+      POSTGRES_DB: ${POSTGRES_DB:-battery_teardown}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - bti_internal
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U ${POSTGRES_USER:-battery_teardown} -d ${POSTGRES_DB:-battery_teardown}',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Controlled one-shot migration step (runs `prisma migrate deploy` only; never destructive)
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrator
+    restart: 'no'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-battery_teardown}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-battery_teardown}?schema=public
+    networks:
+      - bti_internal
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      APP_NAME: ${APP_NAME:-battery-teardown-api}
+      PORT: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      CORS_ORIGIN: ${CORS_ORIGIN:?CORS_ORIGIN must be set to your deployment origin}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-battery_teardown}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-battery_teardown}?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET must be set (>= 32 chars random secret)}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-24}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-bti_session}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ALLOW_PUBLIC_REGISTRATION: ${ALLOW_PUBLIC_REGISTRATION:-false}
+      RATE_LIMIT_AUTH_WINDOW_MS: ${RATE_LIMIT_AUTH_WINDOW_MS:-900000}
+      RATE_LIMIT_AUTH_MAX: ${RATE_LIMIT_AUTH_MAX:-20}
+      EVIDENCE_STORAGE_DIR: /var/lib/bti/evidence
+      EVIDENCE_MAX_FILE_SIZE_BYTES: ${EVIDENCE_MAX_FILE_SIZE_BYTES:-10485760}
+    volumes:
+      - evidence_data:/var/lib/bti/evidence
+    tmpfs:
+      - /tmp
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - bti_internal
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '${WEB_PORT:-8080}:8080'
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - bti_internal
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1']
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  postgres_data:
+  evidence_data:
+
+networks:
+  bti_internal:
+    driver: bridge

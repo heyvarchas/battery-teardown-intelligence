@@ -22,6 +22,7 @@
     "db:generate": "npm run db:generate -w @battery-teardown/api",
     "db:migrate": "npm run db:migrate:deploy -w @battery-teardown/api",
     "db:seed": "npm run db:seed -w @battery-teardown/api",
+    "admin:bootstrap": "npm run build -w @battery-teardown/shared && npm run build -w @battery-teardown/api && npm run admin:bootstrap -w @battery-teardown/api",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

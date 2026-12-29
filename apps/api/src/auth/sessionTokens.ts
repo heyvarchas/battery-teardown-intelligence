@@ -42,7 +42,7 @@ export function setSessionCookie(res: Response, rawToken: string, expiresAt: Dat
   res.cookie(env.sessionCookieName, rawToken, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: env.nodeEnv === 'production',
+    secure: env.cookieSecure,
     path: '/',
     expires: expiresAt,
     maxAge: maxAgeMs,
@@ -53,7 +53,7 @@ export function clearSessionCookie(res: Response): void {
   res.clearCookie(env.sessionCookieName, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: env.nodeEnv === 'production',
+    secure: env.cookieSecure,
     path: '/',
   });
 }

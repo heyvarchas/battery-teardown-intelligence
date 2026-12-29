@@ -1,0 +1,157 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-tests:
+    name: Format, Lint, Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies (strict lockfile)
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm run db:generate
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run API unit & integration tests
+        run: npm test
+
+      - name: Run production builds (shared, api, web)
+        run: npm run build
+
+      - name: Validate backup/restore scripts syntax
+        run: |
+          bash -n scripts/backup.sh
+          bash -n scripts/restore.sh
+
+  migration-and-bootstrap-check:
+    name: PostgreSQL Migration & Admin Bootstrap Validation
+    runs-on: ubuntu-latest
+    needs: quality-and-tests
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: bti_ci
+          POSTGRES_PASSWORD: bti_ci_ephemeral_password
+          POSTGRES_DB: bti_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U bti_ci -d bti_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgresql://bti_ci:bti_ci_ephemeral_password@127.0.0.1:5432/bti_ci?schema=public
+      NODE_ENV: staging
+      CORS_ORIGIN: https://pilot.example.com
+      AUTH_SECRET: ci-ephemeral-high-entropy-secret-9f8e7d6c5b4a3210
+      COOKIE_SECURE: 'false'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies (strict lockfile)
+        run: npm ci
+
+      - name: Generate Prisma Client & build API
+        run: |
+          npm run db:generate
+          npm run build -w @battery-teardown/shared
+          npm run build -w @battery-teardown/api
+
+      - name: Deploy Prisma migrations cleanly
+        run: npm run db:migrate
+
+      - name: Verify zero schema drift
+        run: |
+          npm exec -w @battery-teardown/api -- prisma migrate diff \
+            --from-url "$DATABASE_URL" \
+            --to-schema-datamodel prisma/schema.prisma \
+            --exit-code
+
+      - name: Verify controlled initial administrator bootstrap
+        env:
+          BOOTSTRAP_ADMIN_EMAIL: ci.admin@example.com
+          BOOTSTRAP_ADMIN_NAME: CI Platform Admin
+          BOOTSTRAP_ADMIN_PASSWORD: CiBootstrapStrongPassword2026!
+          BOOTSTRAP_ORG_NAME: CI Operations
+          BOOTSTRAP_ORG_SLUG: ci-operations
+        run: npm run admin:bootstrap
+
+  docker-build-validation:
+    name: Docker Image & Compose Config Validation
+    runs-on: ubuntu-latest
+    needs: quality-and-tests
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate production Compose schema
+        env:
+          POSTGRES_PASSWORD: ci_compose_validation_only
+          CORS_ORIGIN: https://pilot.example.com
+          AUTH_SECRET: ci-compose-validation-high-entropy-secret-9a8b7c6d
+        run: docker compose -f docker-compose.prod.yml config --quiet
+
+      - name: Build API migrator image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: migrator
+          push: false
+          load: false
+
+      - name: Build API runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: runtime
+          push: false
+          load: false
+
+      - name: Build Web runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          target: runtime
+          push: false
+          load: false

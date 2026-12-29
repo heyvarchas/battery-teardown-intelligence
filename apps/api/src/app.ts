@@ -3,7 +3,11 @@ import express, { type Express } from 'express';
 
 import { env } from './config/env.js';
 import { createAttachAuthMiddleware } from './middleware/auth.js';
+import { createCsrfProtectionMiddleware } from './middleware/csrf.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { createObservabilityMiddleware } from './middleware/observability.js';
+import { createSecurityHeadersMiddleware } from './middleware/securityHeaders.js';
+import { MetricsRegistry } from './observability/metrics.js';
 import {
   defaultAnalyticsRepository,
   type AnalyticsRepository,
@@ -47,7 +51,7 @@ import { createAnalyticsRouter } from './routes/analytics.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createBatteriesRouter } from './routes/batteries.js';
 import { createEvidenceRouter } from './routes/evidence.js';
-import { healthRouter } from './routes/health.js';
+import { createHealthRouter } from './routes/health.js';
 import { createIncidentsRouter } from './routes/incidents.js';
 import { createNotificationsRouter } from './routes/notifications.js';
 import { createOrganizationsRouter } from './routes/organizations.js';
@@ -74,10 +78,18 @@ export interface CreateAppOptions {
   now?: () => Date;
   sessionTtlMs?: number;
   authSecret?: string;
+  corsOrigins?: string[];
+  allowFirstUserBootstrap?: boolean;
+  allowPublicRegistration?: boolean;
+  rateLimitAuthWindowMs?: number;
+  rateLimitAuthMax?: number;
+  checkDatabase?: () => Promise<boolean>;
+  checkStorage?: () => Promise<boolean>;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
+  const metrics = new MetricsRegistry();
   const batteryRepository = options.batteryRepository ?? defaultBatteryRepository;
   const authRepository = options.authRepository ?? defaultAuthRepository;
   const organizationRepository = options.organizationRepository ?? defaultOrganizationRepository;
@@ -91,12 +103,36 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const notificationService =
     options.notificationService ?? new NotificationService(notificationRepository);
   const evidenceStorage = options.evidenceStorage ?? defaultEvidenceStorage;
+  const allowedCorsOrigins = options.corsOrigins ?? env.corsOrigins;
 
   app.disable('x-powered-by');
+  if (env.trustProxy !== false) {
+    app.set('trust proxy', env.trustProxy);
+  }
+
+  app.use(createObservabilityMiddleware(metrics));
+  app.use(createSecurityHeadersMiddleware());
   app.use(
     cors({
-      origin: env.corsOrigin,
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        const normalized = origin.replace(/\/+$/, '');
+        if (allowedCorsOrigins.includes(normalized)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
+    }),
+  );
+  app.use(
+    createCsrfProtectionMiddleware({
+      allowedOrigins: allowedCorsOrigins,
+      metrics,
     }),
   );
   app.use(express.json({ limit: '1mb' }));
@@ -108,7 +144,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
     }),
   );
 
-  app.use('/api/health', healthRouter);
+  app.use(
+    '/api/health',
+    createHealthRouter({
+      checkDatabase: options.checkDatabase,
+      checkStorage: options.checkStorage,
+    }),
+  );
   app.use(
     '/api/auth',
     createAuthRouter({
@@ -118,6 +160,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
       now: options.now,
       sessionTtlMs: options.sessionTtlMs,
       authSecret: options.authSecret,
+      allowFirstUserBootstrap: options.allowFirstUserBootstrap,
+      allowPublicRegistration: options.allowPublicRegistration,
+      rateLimitWindowMs: options.rateLimitAuthWindowMs,
+      rateLimitMax: options.rateLimitAuthMax,
     }),
   );
   app.use(
@@ -129,6 +175,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
       notificationService,
       now: options.now,
       authSecret: options.authSecret,
+      rateLimitWindowMs: options.rateLimitAuthWindowMs,
+      rateLimitMax: options.rateLimitAuthMax,
     }),
   );
   app.use(
@@ -136,6 +184,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createPlatformRouter({
       organizationRepository,
       auditRepository,
+      metrics,
       now: options.now,
     }),
   );

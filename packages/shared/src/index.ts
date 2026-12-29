@@ -1,8 +1,12 @@
 export {
+  dependencyCheckStatusSchema,
   healthResponseSchema,
   healthStatusSchema,
+  readinessResponseSchema,
+  type DependencyCheckStatus,
   type HealthResponse,
   type HealthStatus,
+  type ReadinessResponse,
 } from './schemas/health.js';
 export {
   apiErrorDetailSchema,
