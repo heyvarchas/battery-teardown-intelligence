@@ -35,27 +35,50 @@ enum ContentOrigin {
   AI_ASSISTED
 }
 
-model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  email        String     @unique @db.VarChar(255)
-  displayName  String     @map("display_name") @db.VarChar(120)
-  passwordHash String     @map("password_hash") @db.Text
-  isActive     Boolean    @default(true) @map("is_active")
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+enum TeardownSessionStatus {
+  PLANNED
+  IN_PROGRESS
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
 
-  roles                 UserRole[]
-  sessions              Session[]
-  auditLogs             AuditLog[]         @relation("AuditActor")
-  createdBatteries      BatteryPack[]      @relation("BatteryCreatedBy")
-  updatedBatteries      BatteryPack[]      @relation("BatteryUpdatedBy")
-  createdProcedures     Procedure[]        @relation("ProcedureCreatedBy")
-  archivedProcedures    Procedure[]        @relation("ProcedureArchivedBy")
-  authoredVersions      ProcedureVersion[] @relation("ProcedureVersionAuthor")
-  submittedVersions     ProcedureVersion[] @relation("ProcedureVersionSubmittedBy")
-  approvedVersions      ProcedureVersion[] @relation("ProcedureVersionApprovedBy")
-  rejectedVersions      ProcedureVersion[] @relation("ProcedureVersionRejectedBy")
-  procedureReviews      ProcedureReview[]  @relation("ProcedureReviewer")
+enum SessionObservationType {
+  GENERAL_OBSERVATION
+  ANOMALY
+  EQUIPMENT_ISSUE
+  PROCESS_DEVIATION
+  OTHER
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  displayName  String   @map("display_name") @db.VarChar(120)
+  passwordHash String   @map("password_hash") @db.Text
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  roles                UserRole[]
+  sessions             Session[]
+  auditLogs            AuditLog[]           @relation("AuditActor")
+  createdBatteries     BatteryPack[]        @relation("BatteryCreatedBy")
+  updatedBatteries     BatteryPack[]        @relation("BatteryUpdatedBy")
+  createdProcedures    Procedure[]          @relation("ProcedureCreatedBy")
+  archivedProcedures   Procedure[]          @relation("ProcedureArchivedBy")
+  authoredVersions     ProcedureVersion[]   @relation("ProcedureVersionAuthor")
+  submittedVersions    ProcedureVersion[]   @relation("ProcedureVersionSubmittedBy")
+  approvedVersions     ProcedureVersion[]   @relation("ProcedureVersionApprovedBy")
+  rejectedVersions     ProcedureVersion[]   @relation("ProcedureVersionRejectedBy")
+  procedureReviews     ProcedureReview[]    @relation("ProcedureReviewer")
+  assignedTeardowns    TeardownSession[]    @relation("TeardownAssignedOperator")
+  createdTeardowns     TeardownSession[]    @relation("TeardownCreatedBy")
+  startedTeardowns     TeardownSession[]    @relation("TeardownStartedBy")
+  completedTeardowns   TeardownSession[]    @relation("TeardownCompletedBy")
+  cancelledTeardowns   TeardownSession[]    @relation("TeardownCancelledBy")
+  recordedObservations SessionObservation[] @relation("ObservationRecordedBy")
+  sessionEvents        SessionEvent[]       @relation("SessionEventActor")
 
   @@map("users")
 }
@@ -124,9 +147,10 @@ model BatteryPack {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  createdBy  User?       @relation("BatteryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy  User?       @relation("BatteryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  procedures Procedure[]
+  createdBy        User?             @relation("BatteryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy        User?             @relation("BatteryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  procedures       Procedure[]
+  teardownSessions TeardownSession[]
 
   @@index([manufacturer])
   @@index([modelName])
@@ -181,12 +205,13 @@ model ProcedureVersion {
   createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  procedure   Procedure         @relation(fields: [procedureId], references: [id], onDelete: Cascade)
-  author      User              @relation("ProcedureVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
-  submittedBy User?             @relation("ProcedureVersionSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
-  approvedBy  User?             @relation("ProcedureVersionApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
-  rejectedBy  User?             @relation("ProcedureVersionRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
-  reviews     ProcedureReview[]
+  procedure        Procedure         @relation(fields: [procedureId], references: [id], onDelete: Cascade)
+  author           User              @relation("ProcedureVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  submittedBy      User?             @relation("ProcedureVersionSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  approvedBy       User?             @relation("ProcedureVersionApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectedBy       User?             @relation("ProcedureVersionRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
+  reviews          ProcedureReview[]
+  teardownSessions TeardownSession[]
 
   @@unique([procedureId, versionNumber])
   @@index([procedureId, status])
@@ -209,4 +234,76 @@ model ProcedureReview {
   @@index([procedureVersionId])
   @@index([reviewerId])
   @@map("procedure_reviews")
+}
+
+model TeardownSession {
+  id                 String                @id @default(uuid()) @db.Uuid
+  sessionCode        String                @unique @map("session_code") @db.VarChar(60)
+  batteryPackId      String                @map("battery_pack_id") @db.Uuid
+  procedureVersionId String                @map("procedure_version_id") @db.Uuid
+  status             TeardownSessionStatus @default(PLANNED)
+  assignedOperatorId String                @map("assigned_operator_id") @db.Uuid
+  createdById        String                @map("created_by_id") @db.Uuid
+  startedById        String?               @map("started_by_id") @db.Uuid
+  completedById      String?               @map("completed_by_id") @db.Uuid
+  cancelledById      String?               @map("cancelled_by_id") @db.Uuid
+  startedAt          DateTime?             @map("started_at") @db.Timestamptz(6)
+  pausedAt           DateTime?             @map("paused_at") @db.Timestamptz(6)
+  completedAt        DateTime?             @map("completed_at") @db.Timestamptz(6)
+  cancelledAt        DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+  summary            String?               @db.Text
+  cancellationReason String?               @map("cancellation_reason") @db.Text
+  isDemo             Boolean               @default(false) @map("is_demo")
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  batteryPack      BatteryPack          @relation(fields: [batteryPackId], references: [id], onDelete: Restrict)
+  procedureVersion ProcedureVersion     @relation(fields: [procedureVersionId], references: [id], onDelete: Restrict)
+  assignedOperator User                 @relation("TeardownAssignedOperator", fields: [assignedOperatorId], references: [id], onDelete: Restrict)
+  createdBy        User                 @relation("TeardownCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  startedBy        User?                @relation("TeardownStartedBy", fields: [startedById], references: [id], onDelete: SetNull)
+  completedBy      User?                @relation("TeardownCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  cancelledBy      User?                @relation("TeardownCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  observations     SessionObservation[]
+  events           SessionEvent[]
+
+  @@index([status])
+  @@index([assignedOperatorId])
+  @@index([batteryPackId])
+  @@index([procedureVersionId])
+  @@map("teardown_sessions")
+}
+
+model SessionObservation {
+  id                String                 @id @default(uuid()) @db.Uuid
+  sessionId         String                 @map("session_id") @db.Uuid
+  observationType   SessionObservationType @map("observation_type")
+  description       String                 @db.Text
+  referenceMetadata Json?                  @map("reference_metadata")
+  recordedById      String                 @map("recorded_by_id") @db.Uuid
+  recordedAt        DateTime               @default(now()) @map("recorded_at") @db.Timestamptz(6)
+
+  session    TeardownSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  recordedBy User            @relation("ObservationRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([sessionId, recordedAt])
+  @@index([recordedById])
+  @@map("session_observations")
+}
+
+model SessionEvent {
+  id          String                 @id @default(uuid()) @db.Uuid
+  sessionId   String                 @map("session_id") @db.Uuid
+  eventType   String                 @map("event_type") @db.VarChar(60)
+  fromStatus  TeardownSessionStatus? @map("from_status")
+  toStatus    TeardownSessionStatus? @map("to_status")
+  actorUserId String                 @map("actor_user_id") @db.Uuid
+  notes       String?                @db.Text
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session TeardownSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  actor   User            @relation("SessionEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([sessionId, createdAt])
+  @@map("session_events")
 }

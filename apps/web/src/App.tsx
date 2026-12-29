@@ -8,6 +8,7 @@ import { OverviewPage } from './pages/OverviewPage';
 import { ProceduresPage } from './pages/ProceduresPage';
 import { SectionPlaceholderPage } from './pages/SectionPlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { TeardownSessionsPage } from './pages/TeardownSessionsPage';
 
 function WorkspaceApp() {
   const [activeRoute, setActiveRoute] = useState<RouteId>(() =>
@@ -49,6 +50,8 @@ function WorkspaceApp() {
         <BatteryCataloguePage onNavigate={navigate} />
       ) : activeRoute === 'procedures' ? (
         <ProceduresPage onNavigate={navigate} />
+      ) : activeRoute === 'teardown-sessions' ? (
+        <TeardownSessionsPage onNavigate={navigate} />
       ) : activeRoute === 'settings' ? (
         <SettingsPage />
       ) : (

@@ -78,11 +78,23 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
       statusCode = 409;
       code = 'CONFLICT';
       message = 'A conflicting record already exists.';
+    } else if (err.code === 'P2003') {
+      statusCode = 409;
+      code = 'RESOURCE_IN_USE';
+      message = 'This record is referenced by existing operational records and cannot be deleted.';
     } else {
       statusCode = 500;
       code = 'DATABASE_ERROR';
       message = 'A database error occurred while processing the request.';
     }
+  } else if (
+    err instanceof Prisma.PrismaClientUnknownRequestError &&
+    (err.message.includes('code: "23001"') ||
+      err.message.includes('violates RESTRICT setting of foreign key constraint'))
+  ) {
+    statusCode = 409;
+    code = 'RESOURCE_IN_USE';
+    message = 'This record is referenced by existing operational records and cannot be deleted.';
   } else if (
     err instanceof Prisma.PrismaClientInitializationError ||
     err instanceof Prisma.PrismaClientRustPanicError
