@@ -2,6 +2,7 @@ import {
   analyticsFilterQuerySchema,
   analyticsOverviewSchema,
   batteryAnalyticsSchema,
+  evidenceAnalyticsSchema,
   incidentAnalyticsSchema,
   operatorAnalyticsSchema,
   procedureAnalyticsSchema,
@@ -78,6 +79,12 @@ export function createAnalyticsRouter(options: AnalyticsRouterOptions): Router {
     const filters = parseAnalyticsFilters(req);
     const result = await analyticsRepository.getProcedureAnalytics(filters);
     res.status(200).json(procedureAnalyticsSchema.parse(result));
+  });
+
+  router.get('/evidence', async (req, res) => {
+    const filters = parseAnalyticsFilters(req);
+    const result = await analyticsRepository.getEvidenceAnalytics(filters);
+    res.status(200).json(evidenceAnalyticsSchema.parse(result));
   });
 
   router.get('/operators', async (req, res) => {

@@ -4,6 +4,7 @@ import type {
   AnalyticsOverviewResponse,
   ApiErrorResponse,
   BatteryAnalyticsResponse,
+  EvidenceAnalyticsResponse,
   IncidentAnalyticsResponse,
   IncidentClassification,
   IncidentSeverity,
@@ -116,6 +117,16 @@ export function getProcedureAnalytics(
 ): Promise<ProcedureAnalyticsResponse> {
   return request<ProcedureAnalyticsResponse>(
     `/api/analytics/procedures${toQueryString(params)}`,
+    signal,
+  );
+}
+
+export function getEvidenceAnalytics(
+  params: AnalyticsQueryParams,
+  signal?: AbortSignal,
+): Promise<EvidenceAnalyticsResponse> {
+  return request<EvidenceAnalyticsResponse>(
+    `/api/analytics/evidence${toQueryString(params)}`,
     signal,
   );
 }

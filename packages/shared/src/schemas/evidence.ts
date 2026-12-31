@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { analyticsDataScopeSchema } from './analytics.js';
+import { analyticsDataScopeSchema } from './dataScope.js';
 import { actorSummarySchema } from './procedure.js';
 
 export const EVIDENCE_CATEGORIES = [

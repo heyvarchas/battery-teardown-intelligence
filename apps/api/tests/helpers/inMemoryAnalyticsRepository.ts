@@ -1,4 +1,6 @@
 import {
+  EVIDENCE_CATEGORIES,
+  EVIDENCE_TARGET_TYPES,
   INCIDENT_CLASSIFICATIONS,
   INCIDENT_SEVERITIES,
   INCIDENT_STATUSES,
@@ -9,6 +11,7 @@ import {
   type AnalyticsOverviewResponse,
   type BatteryAnalyticsResponse,
   type BatteryPack,
+  type EvidenceAnalyticsResponse,
   type IncidentAnalyticsResponse,
   type OperatorAnalyticsResponse,
   type ProcedureAnalyticsResponse,
@@ -22,6 +25,7 @@ import {
   type AnalyticsRepository,
   type NormalizedAnalyticsFilters,
 } from '../../src/repositories/analyticsRepository.js';
+import type { InMemoryEvidenceRepository } from './inMemoryEvidenceRepository.js';
 import type { InMemoryIncidentRepository } from './inMemoryIncidentRepository.js';
 import type { InMemoryProcedureRepository } from './inMemoryProcedureRepository.js';
 import type { InMemorySessionRepository } from './inMemorySessionRepository.js';
@@ -82,6 +86,7 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
     private readonly procedureRepo: InMemoryProcedureRepository,
     private readonly sessionRepo: InMemorySessionRepository,
     private readonly incidentRepo: InMemoryIncidentRepository,
+    private readonly evidenceRepo?: InMemoryEvidenceRepository,
   ) {}
 
   private findProcedureByVersionId(organizationId: string, versionId: string) {
@@ -171,6 +176,7 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
     const scoped = base.filter((b) => matchesScope(b.isDemo, filters.applied.dataScope));
     const mfgCounts = new Map<string, number>();
     const chemCounts = new Map<string, number>();
+    const configCounts = new Map<string, number>();
     const modelCounts = new Map<
       string,
       { id: string; manufacturer: string; modelName: string; count: number }
@@ -180,6 +186,8 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
       mfgCounts.set(b.manufacturer, (mfgCounts.get(b.manufacturer) ?? 0) + 1);
       const chem = b.chemistry?.trim() || 'Unspecified';
       chemCounts.set(chem, (chemCounts.get(chem) ?? 0) + 1);
+      const cfg = b.packConfiguration?.trim() || 'Unspecified';
+      configCounts.set(cfg, (configCounts.get(cfg) ?? 0) + 1);
       const mk = `${b.manufacturer}|||${b.modelName}`;
       const existing = modelCounts.get(mk);
       if (existing) existing.count += 1;
@@ -204,6 +212,9 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
         .map(([k, count]) => ({ key: k, label: k, count }))
         .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
       byChemistry: Array.from(chemCounts.entries())
+        .map(([k, count]) => ({ key: k, label: k, count }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+      byPackConfiguration: Array.from(configCounts.entries())
         .map(([k, count]) => ({ key: k, label: k, count }))
         .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
       byModel: Array.from(modelCounts.values())
@@ -361,6 +372,22 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
       batMap.set(key, entry);
     }
 
+    const scopedSessions = this.filterSessions(filters);
+    const linkedObsIds = new Set<string>();
+    for (const inc of this.incidentRepo.incidents.values()) {
+      if (inc.organizationId !== filters.organizationId) continue;
+      if (!matchesScope(inc.isDemo, filters.applied.dataScope)) continue;
+      if (inc.sessionObservationId) linkedObsIds.add(inc.sessionObservationId);
+    }
+    let totalObservations = 0;
+    let linkedObservations = 0;
+    for (const s of scopedSessions) {
+      for (const obs of s.observations) {
+        totalObservations += 1;
+        if (linkedObsIds.has(obs.id)) linkedObservations += 1;
+      }
+    }
+
     return {
       appliedFilters: filters.applied,
       totalIncidents: list.length,
@@ -379,6 +406,12 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
       linkedToSessionCount: linkedSes,
       linkedToSessionPercent: safePercent(linkedSes, list.length),
       linkedToObservationCount: linkedObs,
+      unlinkedFromObservationCount: Math.max(0, list.length - linkedObs),
+      observationCoverage: {
+        totalObservations,
+        linkedObservationCount: linkedObservations,
+        unlinkedObservationCount: Math.max(0, totalObservations - linkedObservations),
+      },
       byBatteryModel: Array.from(batMap.values()).sort((a, b) => b.count - a.count),
       resolutionTimeStats: {
         averageHours:
@@ -397,6 +430,7 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
   ): Promise<ProcedureAnalyticsResponse> {
     const procs = this.filterProcedures(filters);
     const statusMap = new Map<string, number>();
+    const latestStatusMap = new Map<string, number>();
     const distMap = new Map<number, number>();
     let totalVersions = 0;
 
@@ -404,6 +438,8 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
       totalVersions += p.versions.length;
       if (p.versions.length > 0) {
         distMap.set(p.versions.length, (distMap.get(p.versions.length) ?? 0) + 1);
+        const latestVer = [...p.versions].sort((a, b) => b.versionNumber - a.versionNumber)[0]!;
+        latestStatusMap.set(latestVer.status, (latestStatusMap.get(latestVer.status) ?? 0) + 1);
       }
       for (const v of p.versions) {
         statusMap.set(v.status, (statusMap.get(v.status) ?? 0) + 1);
@@ -447,6 +483,10 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
         status,
         count: statusMap.get(status) ?? 0,
       })),
+      proceduresByLatestStatus: PROCEDURE_STATUSES.map((status) => ({
+        status,
+        count: latestStatusMap.get(status) ?? 0,
+      })),
       versionDistribution: Array.from(distMap.entries())
         .map(([versionCount, procedureCount]) => ({ versionCount, procedureCount }))
         .sort((a, b) => a.versionCount - b.versionCount),
@@ -456,6 +496,101 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
         approvedCount: approvedReviews,
         rejectedCount: rejectedReviews,
         approvalRatePercent: safePercent(approvedReviews, totalReviews),
+      },
+    };
+  }
+
+  async getEvidenceAnalytics(
+    filters: NormalizedAnalyticsFilters,
+  ): Promise<EvidenceAnalyticsResponse> {
+    const allEvd = this.evidenceRepo ? Array.from(this.evidenceRepo.records.values()) : [];
+    const scopedEvd = allEvd.filter(
+      (e) =>
+        e.organizationId === filters.organizationId &&
+        matchesScope(e.isDemo, filters.applied.dataScope) &&
+        matchesDate(e.uploadedAt, filters),
+    );
+
+    const catMap = new Map<string, number>();
+    const mimeMap = new Map<string, number>();
+    const assocMap = new Map<string, number>();
+    let activeCount = 0;
+    let archivedCount = 0;
+    let totalFileSizeBytes = 0;
+    let totalActiveAssociations = 0;
+
+    for (const e of scopedEvd) {
+      if (e.storageStatus === 'ACTIVE') activeCount += 1;
+      else archivedCount += 1;
+      totalFileSizeBytes += e.fileSizeBytes;
+      catMap.set(e.category, (catMap.get(e.category) ?? 0) + 1);
+      mimeMap.set(e.mimeType, (mimeMap.get(e.mimeType) ?? 0) + 1);
+
+      for (const a of e.associations) {
+        if (a.removedAt === null) {
+          totalActiveAssociations += 1;
+          assocMap.set(a.targetType, (assocMap.get(a.targetType) ?? 0) + 1);
+        }
+      }
+    }
+
+    // Active associations from any evidence in the same org & dataScope (matches SQL LEFT JOIN)
+    const linkedPackIds = new Set<string>();
+    const linkedSessionIds = new Set<string>();
+    const linkedIncidentIds = new Set<string>();
+    const linkedProcIds = new Set<string>();
+    for (const e of allEvd) {
+      if (e.organizationId !== filters.organizationId) continue;
+      if (!matchesScope(e.isDemo, filters.applied.dataScope)) continue;
+      for (const a of e.associations) {
+        if (a.removedAt !== null) continue;
+        if (a.targetType === 'BATTERY_PACK') linkedPackIds.add(a.targetId);
+        else if (a.targetType === 'TEARDOWN_SESSION') linkedSessionIds.add(a.targetId);
+        else if (a.targetType === 'INCIDENT') linkedIncidentIds.add(a.targetId);
+        else if (a.targetType === 'PROCEDURE') linkedProcIds.add(a.targetId);
+      }
+    }
+
+    const scopedPacks = Array.from(this.batteryRepo.records.values()).filter(
+      (b) =>
+        this.batteryRepo.orgByBatteryId.get(b.id) === filters.organizationId &&
+        matchesScope(b.isDemo, filters.applied.dataScope) &&
+        matchesDate(b.createdAt, filters) &&
+        matchesBattery(b, filters),
+    );
+    const scopedSessions = this.filterSessions(filters);
+    const scopedIncidents = this.filterIncidents(filters);
+    const scopedProcedures = this.filterProcedures(filters);
+
+    const cov = <T extends { id: string }>(items: T[], linked: Set<string>) => {
+      const total = items.length;
+      const withEvidence = items.filter((item) => linked.has(item.id)).length;
+      return { total, withEvidence, withoutEvidence: Math.max(0, total - withEvidence) };
+    };
+
+    return {
+      appliedFilters: filters.applied,
+      totalEvidence: scopedEvd.length,
+      activeCount,
+      archivedCount,
+      totalFileSizeBytes,
+      byCategory: EVIDENCE_CATEGORIES.map((category) => ({
+        category,
+        count: catMap.get(category) ?? 0,
+      })),
+      byMimeType: Array.from(mimeMap.entries())
+        .map(([k, count]) => ({ key: k, label: k, count }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+      totalActiveAssociations,
+      associationsByEntityType: EVIDENCE_TARGET_TYPES.map((targetType) => ({
+        targetType,
+        count: assocMap.get(targetType) ?? 0,
+      })),
+      recordCoverage: {
+        batteryPacks: cov(scopedPacks, linkedPackIds),
+        teardownSessions: cov(scopedSessions, linkedSessionIds),
+        incidents: cov(scopedIncidents, linkedIncidentIds),
+        procedures: cov(scopedProcedures, linkedProcIds),
       },
     };
   }
@@ -616,11 +751,12 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
     filters: NormalizedAnalyticsFilters,
     now: Date,
   ): Promise<AnalyticsOverviewResponse> {
-    const [batteries, sessions, incidents, procedures] = await Promise.all([
+    const [batteries, sessions, incidents, procedures, evidence] = await Promise.all([
       this.getBatteryAnalytics(filters),
       this.getSessionAnalytics(filters),
       this.getIncidentAnalytics(filters),
       this.getProcedureAnalytics(filters),
+      this.getEvidenceAnalytics(filters),
     ]);
 
     const allBats = Array.from(this.batteryRepo.records.values()).filter(
@@ -675,6 +811,12 @@ export class InMemoryAnalyticsRepository implements AnalyticsRepository {
         inReviewVersionsCount:
           procedures.byLifecycleStatus.find((s) => s.status === 'IN_REVIEW')?.count ?? 0,
         approvalRatePercent: procedures.reviewSummary.approvalRatePercent,
+      },
+      evidence: {
+        totalEvidence: evidence.totalEvidence,
+        activeCount: evidence.activeCount,
+        archivedCount: evidence.archivedCount,
+        totalActiveAssociations: evidence.totalActiveAssociations,
       },
       filterOptions: {
         manufacturers,

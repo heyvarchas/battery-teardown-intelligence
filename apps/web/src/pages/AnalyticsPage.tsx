@@ -2,6 +2,8 @@ import {
   ANALYTICS_DATA_SCOPES,
   ANALYTICS_GRANULARITIES,
   ANALYTICS_METRIC_DEFINITIONS,
+  EVIDENCE_CATEGORY_LABELS,
+  EVIDENCE_TARGET_TYPE_LABELS,
   INCIDENT_CLASSIFICATION_LABELS,
   INCIDENT_CLASSIFICATIONS,
   INCIDENT_SEVERITIES,
@@ -11,6 +13,7 @@ import {
   type AnalyticsGranularity,
   type AnalyticsOverviewResponse,
   type BatteryAnalyticsResponse,
+  type EvidenceAnalyticsResponse,
   type IncidentAnalyticsResponse,
   type IncidentClassification,
   type IncidentSeverity,
@@ -25,6 +28,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   getAnalyticsOverview,
   getBatteryAnalytics,
+  getEvidenceAnalytics,
   getIncidentAnalytics,
   getOperatorAnalytics,
   getProcedureAnalytics,
@@ -45,13 +49,15 @@ interface AnalyticsPageProps {
   onNavigate: (routeId: RouteId) => void;
 }
 
-type AnalyticsTabId = 'overview' | 'sessions' | 'incidents' | 'procedures' | 'operators';
+type AnalyticsTabId =
+  'overview' | 'sessions' | 'incidents' | 'procedures' | 'evidence' | 'operators';
 
 const ANALYTICS_TABS: readonly { id: AnalyticsTabId; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'sessions', label: 'Sessions' },
   { id: 'incidents', label: 'Incidents' },
   { id: 'procedures', label: 'Procedures' },
+  { id: 'evidence', label: 'Evidence' },
   { id: 'operators', label: 'Operators' },
 ];
 
@@ -73,9 +79,15 @@ function fmtHours(val: number | null): string {
   return val === null ? 'Insufficient data' : `${val.toFixed(2)} hr`;
 }
 
+function fmtBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
   const route = getRouteById('analytics');
-  const { user, isLoading: authLoading, can } = useAuth();
+  const { user, activeOrganization, isLoading: authLoading, can } = useAuth();
   const canReadAnalytics = can('analytics:read');
 
   const [activeTab, setActiveTab] = useState<AnalyticsTabId>('overview');
@@ -101,6 +113,7 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
   const [sessions, setSessions] = useState<SessionAnalyticsResponse | null>(null);
   const [incidents, setIncidents] = useState<IncidentAnalyticsResponse | null>(null);
   const [procedures, setProcedures] = useState<ProcedureAnalyticsResponse | null>(null);
+  const [evidence, setEvidence] = useState<EvidenceAnalyticsResponse | null>(null);
   const [operators, setOperators] = useState<OperatorAnalyticsResponse | null>(null);
   const [timeSeries, setTimeSeries] = useState<TimeSeriesAnalyticsResponse | null>(null);
 
@@ -129,12 +142,13 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
       };
 
       try {
-        const [ov, bat, ses, inc, proc, ops, ts] = await Promise.all([
+        const [ov, bat, ses, inc, proc, evd, ops, ts] = await Promise.all([
           getAnalyticsOverview(params, signal),
           getBatteryAnalytics(params, signal),
           getSessionAnalytics(params, signal),
           getIncidentAnalytics(params, signal),
           getProcedureAnalytics(params, signal),
+          getEvidenceAnalytics(params, signal),
           getOperatorAnalytics(params, signal),
           getTimeSeriesAnalytics(params, signal),
         ]);
@@ -143,6 +157,7 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
         setSessions(ses);
         setIncidents(inc);
         setProcedures(proc);
+        setEvidence(evd);
         setOperators(ops);
         setTimeSeries(ts);
       } catch (error) {
@@ -217,6 +232,29 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
   };
 
   const filterOpts = overview?.filterOptions;
+  const activeFilterSummary: string[] = [];
+  if (manufacturer) activeFilterSummary.push(`Manufacturer: ${manufacturer}`);
+  if (chemistry) activeFilterSummary.push(`Chemistry: ${chemistry}`);
+  if (modelName) activeFilterSummary.push(`Model: ${modelName}`);
+  if (sessionStatus) activeFilterSummary.push(`Session status: ${sessionStatus}`);
+  if (incidentSeverity) activeFilterSummary.push(`Severity: ${incidentSeverity}`);
+  if (incidentClassification) {
+    activeFilterSummary.push(
+      `Classification: ${INCIDENT_CLASSIFICATION_LABELS[incidentClassification]}`,
+    );
+  }
+  if (procedureId) {
+    const matchedProc = filterOpts?.procedures.find((p) => p.id === procedureId);
+    activeFilterSummary.push(`Procedure: ${matchedProc ? matchedProc.code : procedureId}`);
+  }
+  const dateRangeLabel =
+    from && to
+      ? `${from} to ${to} (UTC)`
+      : from
+        ? `From ${from} (UTC)`
+        : to
+          ? `Up to ${to} (UTC)`
+          : 'All recorded dates (UTC)';
 
   return (
     <div className="catalogue-root stack-5">
@@ -287,11 +325,37 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
         </div>
       ) : (
         <div className="stack-4">
+          {/* Active Scope & Filter Context Summary */}
+          <div
+            className="catalogue-panel stack-2"
+            role="region"
+            aria-label="Active analytics scope"
+          >
+            <div className="catalogue-item-top">
+              <div className="catalogue-badge-row">
+                {activeOrganization ? (
+                  <span className="badge-pill">
+                    Workspace: {activeOrganization.organizationName}
+                  </span>
+                ) : null}
+                {activeOrganization?.isDemo || dataScope === 'DEMO' ? (
+                  <span className="demo-badge">DEMO</span>
+                ) : null}
+                <span className="badge-pill">Scope: {SCOPE_LABELS[dataScope]}</span>
+                <span className="badge-pill">Window: {dateRangeLabel}</span>
+                <span className="badge-pill">Bucket: {granularity} (UTC)</span>
+              </div>
+            </div>
+            {activeFilterSummary.length > 0 ? (
+              <p className="setup-status-note">Active filters: {activeFilterSummary.join(' · ')}</p>
+            ) : null}
+          </div>
+
           {/* Dataset Scope Notice */}
           {dataScope === 'DEMO' ? (
             <div className="demo-notice" role="note">
-              <strong>DEMO dataset active:</strong> Showing synthetic demonstration records only.
-              These figures do not represent live operational data.
+              <strong>Synthetic DEMO dataset active:</strong> Displaying demonstration records only.
+              These figures do not represent real customer or facility performance.
             </div>
           ) : dataScope === 'ALL' ? (
             <div className="demo-notice" role="note">
@@ -564,7 +628,7 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
               ) : (
                 <div className="stack-5">
                   {/* 1. OVERVIEW TAB */}
-                  {activeTab === 'overview' && overview && batteries ? (
+                  {activeTab === 'overview' && overview && batteries && sessions ? (
                     <>
                       <div className="analytics-kpi-grid">
                         <KpiCard
@@ -575,79 +639,104 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                         <KpiCard
                           label="Teardown sessions"
                           value={overview.sessions.totalSessions}
-                          subtext={`${overview.sessions.completedCount} completed · ${overview.sessions.activeCount} active`}
+                          subtext={`${overview.sessions.completedCount} completed · ${overview.sessions.activeCount} active · ${overview.sessions.cancelledCount} cancelled`}
                         />
                         <KpiCard
                           label="Session completion rate"
                           value={fmtPercent(overview.sessions.completionRatePercent)}
-                          subtext={`Avg duration: ${fmtMinutes(overview.sessions.averageDurationMinutes)} (n=${overview.sessions.durationSampleSize})`}
+                          subtext={`Avg wall-clock: ${fmtMinutes(overview.sessions.averageDurationMinutes)} (n=${overview.sessions.durationSampleSize})`}
                         />
                         <KpiCard
                           label="Incidents"
                           value={overview.incidents.totalIncidents}
-                          subtext={`${overview.incidents.openCount} open/active · ${overview.incidents.highOrCriticalCount} high/critical`}
+                          subtext={`${overview.incidents.openCount} open/unresolved · ${overview.incidents.highOrCriticalCount} high/critical`}
                         />
                         <KpiCard
                           label="Avg resolution time"
                           value={fmtHours(overview.incidents.averageResolutionHours)}
-                          subtext={`Sample size: ${overview.incidents.resolutionSampleSize} resolved`}
+                          subtext={`Sample size: ${overview.incidents.resolutionSampleSize} resolved/closed`}
                         />
                         <KpiCard
                           label="Procedures"
                           value={overview.procedures.totalProcedures}
-                          subtext={`${overview.procedures.approvedVersionsCount} approved · Review approval: ${fmtPercent(overview.procedures.approvalRatePercent)}`}
+                          subtext={`${overview.procedures.approvedVersionsCount} approved · ${overview.procedures.inReviewVersionsCount} in review · Review approval: ${fmtPercent(overview.procedures.approvalRatePercent)}`}
+                        />
+                        <KpiCard
+                          label="Evidence records"
+                          value={overview.evidence.totalEvidence}
+                          subtext={`${overview.evidence.activeCount} active · ${overview.evidence.totalActiveAssociations} active links`}
                         />
                       </div>
 
                       {overview.batteries.totalBatteryPacks === 0 &&
                       overview.sessions.totalSessions === 0 &&
                       overview.incidents.totalIncidents === 0 &&
-                      overview.procedures.totalProcedures === 0 ? (
-                        <div className="catalogue-state-box stack-2">
+                      overview.procedures.totalProcedures === 0 &&
+                      overview.evidence.totalEvidence === 0 ? (
+                        <div className="catalogue-state-box stack-3">
                           <h2 className="type-heading-sm">{route.emptyTitle}</h2>
                           <p className="type-small">
                             {dataScope === 'OPERATIONAL' && overview.batteries.demoCount > 0
-                              ? `No operational records match these filters (${overview.batteries.demoCount} synthetic DEMO battery records exist — switch Dataset scope to "DEMO records only" to inspect them).`
+                              ? `No operational records match these filters (${overview.batteries.demoCount} synthetic DEMO battery records exist in this workspace).`
                               : route.emptyDescription}
                           </p>
+                          {dataScope === 'OPERATIONAL' && overview.batteries.demoCount > 0 ? (
+                            <div>
+                              <button
+                                type="button"
+                                className="btn-3d btn-3d--primary btn-3d--sm"
+                                onClick={() => setDataScope('DEMO')}
+                              >
+                                Switch to DEMO dataset
+                              </button>
+                            </div>
+                          ) : null}
                         </div>
                       ) : (
-                        <div className="analytics-two-col">
-                          <HorizontalBarChart
-                            title="Battery catalogue by manufacturer"
-                            items={batteries.byManufacturer.map((m) => ({
-                              key: m.key,
-                              label: m.label,
-                              value: m.count,
-                              tone: 'orange',
-                            }))}
-                          />
-                          <HorizontalBarChart
-                            title="Battery catalogue by chemistry"
-                            items={batteries.byChemistry.map((c) => ({
-                              key: c.key,
-                              label: c.label,
-                              value: c.count,
-                              tone: 'purple',
-                            }))}
-                          />
-                          <HorizontalBarChart
-                            title="Operational vs DEMO battery records (all scopes)"
-                            items={[
-                              {
-                                key: 'operational',
-                                label: 'Operational records',
-                                value: batteries.recordSplit.operationalCount,
-                                tone: 'olive',
-                              },
-                              {
-                                key: 'demo',
-                                label: 'Synthetic DEMO records',
-                                value: batteries.recordSplit.demoCount,
-                                tone: 'blue',
-                              },
-                            ]}
-                          />
+                        <>
+                          <div className="analytics-two-col">
+                            <HorizontalBarChart
+                              title="Battery packs by chemistry"
+                              items={batteries.byChemistry.map((c) => ({
+                                key: c.key,
+                                label: c.label,
+                                value: c.count,
+                                tone: c.key === 'Unspecified' ? 'blue' : 'purple',
+                              }))}
+                            />
+                            <HorizontalBarChart
+                              title="Battery packs by manufacturer"
+                              items={batteries.byManufacturer.map((m) => ({
+                                key: m.key,
+                                label: m.label,
+                                value: m.count,
+                                tone: 'orange',
+                              }))}
+                            />
+                            <HorizontalBarChart
+                              title="Battery packs by pack configuration"
+                              items={batteries.byPackConfiguration.map((cfg) => ({
+                                key: cfg.key,
+                                label: cfg.label,
+                                value: cfg.count,
+                                tone: cfg.key === 'Unspecified' ? 'blue' : 'olive',
+                              }))}
+                            />
+                            <HorizontalBarChart
+                              title="Sessions by status"
+                              items={sessions.byStatus.map((s) => ({
+                                key: s.status,
+                                label: s.status,
+                                value: s.count,
+                                tone:
+                                  s.status === 'COMPLETED'
+                                    ? 'olive'
+                                    : s.status === 'CANCELLED'
+                                      ? 'danger'
+                                      : 'orange',
+                              }))}
+                            />
+                          </div>
                           {timeSeries ? (
                             <TrendBarChart
                               title="Session activity over time"
@@ -660,7 +749,7 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                               secondaryLabel="Completed"
                             />
                           ) : null}
-                        </div>
+                        </>
                       )}
                     </>
                   ) : null}
@@ -799,12 +888,24 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                   {/* 3. INCIDENTS TAB */}
                   {activeTab === 'incidents' && incidents && timeSeries ? (
                     <>
+                      <div className="demo-notice" role="note">
+                        <strong>Descriptive metrics only:</strong> Incident counts, classifications,
+                        and resolution durations summarize recorded administrative and operational
+                        entries. They do not infer root causes, systemic facility issues, or safety
+                        conclusions.
+                      </div>
+
                       <div className="analytics-kpi-grid">
                         <KpiCard label="Total incidents" value={incidents.totalIncidents} />
                         <KpiCard
                           label="Linked to sessions"
                           value={incidents.linkedToSessionCount}
-                          subtext={`${fmtPercent(incidents.linkedToSessionPercent)} · ${incidents.linkedToObservationCount} from observations`}
+                          subtext={`${fmtPercent(incidents.linkedToSessionPercent)} · ${incidents.linkedToObservationCount} observation-linked · ${incidents.unlinkedFromObservationCount} manual`}
+                        />
+                        <KpiCard
+                          label="Session observations linked"
+                          value={`${incidents.observationCoverage.linkedObservationCount} / ${incidents.observationCoverage.totalObservations}`}
+                          subtext={`${incidents.observationCoverage.unlinkedObservationCount} observations without linked incidents`}
                         />
                         <KpiCard
                           label="Avg time to resolution"
@@ -850,17 +951,35 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                             tone: 'olive',
                           }))}
                         />
-                        <TrendBarChart
-                          title="Incidents over time"
-                          points={timeSeries.incidentsOverTime.map((p) => ({
-                            bucket: p.bucket,
-                            primary: p.total,
-                            secondary: p.highOrCritical,
-                          }))}
-                          primaryLabel="Total incidents"
-                          secondaryLabel="High / Critical"
+                        <HorizontalBarChart
+                          title="Session observations: linked vs. unlinked to incidents"
+                          items={[
+                            {
+                              key: 'linked_obs',
+                              label: 'Observations linked to >= 1 incident',
+                              value: incidents.observationCoverage.linkedObservationCount,
+                              tone: 'orange',
+                            },
+                            {
+                              key: 'unlinked_obs',
+                              label: 'Observations without linked incident',
+                              value: incidents.observationCoverage.unlinkedObservationCount,
+                              tone: 'blue',
+                            },
+                          ]}
                         />
                       </div>
+
+                      <TrendBarChart
+                        title="Incidents over time"
+                        points={timeSeries.incidentsOverTime.map((p) => ({
+                          bucket: p.bucket,
+                          primary: p.total,
+                          secondary: p.highOrCritical,
+                        }))}
+                        primaryLabel="Total incidents"
+                        secondaryLabel="High / Critical"
+                      />
 
                       <section
                         className="proc-subcard stack-2"
@@ -898,6 +1017,12 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                   {/* 4. PROCEDURES TAB */}
                   {activeTab === 'procedures' && procedures && timeSeries ? (
                     <>
+                      <div className="demo-notice" role="note">
+                        <strong>Documentation &amp; governance metrics only:</strong> These figures
+                        track procedure authoring, review workflow outcomes, and session version
+                        pinning. They do not measure physical safety or procedure effectiveness.
+                      </div>
+
                       <div className="analytics-kpi-grid">
                         <KpiCard
                           label="Total procedures"
@@ -916,13 +1041,27 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                         <KpiCard
                           label="Review approval rate"
                           value={fmtPercent(procedures.reviewSummary.approvalRatePercent)}
-                          subtext={`${procedures.reviewSummary.approvedCount} approved · ${procedures.reviewSummary.rejectedCount} rejected`}
+                          subtext={`${procedures.reviewSummary.approvedCount} approved · ${procedures.reviewSummary.rejectedCount} rejected (${procedures.reviewSummary.totalReviews} reviews)`}
                         />
                       </div>
 
                       <div className="analytics-two-col">
                         <HorizontalBarChart
-                          title="Procedure versions by lifecycle status"
+                          title="Procedures by latest lifecycle status"
+                          items={procedures.proceduresByLatestStatus.map((s) => ({
+                            key: s.status,
+                            label: s.status,
+                            value: s.count,
+                            tone:
+                              s.status === 'APPROVED'
+                                ? 'olive'
+                                : s.status === 'REJECTED'
+                                  ? 'danger'
+                                  : 'orange',
+                          }))}
+                        />
+                        <HorizontalBarChart
+                          title="All procedure versions by lifecycle status"
                           items={procedures.byLifecycleStatus.map((s) => ({
                             key: s.status,
                             label: s.status,
@@ -944,50 +1083,6 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                             tone: 'blue',
                           }))}
                         />
-                      </div>
-
-                      <div className="analytics-two-col">
-                        <section
-                          className="proc-subcard stack-2"
-                          aria-label="Most frequently referenced approved procedure versions"
-                        >
-                          <h3 className="type-label">
-                            Most frequently referenced approved procedure versions
-                          </h3>
-                          {procedures.mostReferencedApprovedVersions.length === 0 ? (
-                            <p className="type-small">
-                              No approved procedure versions have been referenced by sessions in
-                              this scope.
-                            </p>
-                          ) : (
-                            <div className="analytics-table-wrap">
-                              <table className="analytics-table">
-                                <thead>
-                                  <tr>
-                                    <th>Procedure version</th>
-                                    <th>Status</th>
-                                    <th>Sessions</th>
-                                    <th>Completed</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {procedures.mostReferencedApprovedVersions.map((row) => (
-                                    <tr key={row.procedureVersionId}>
-                                      <td>
-                                        {row.procedureCode} v{row.versionNumber} —{' '}
-                                        {row.procedureTitle}
-                                      </td>
-                                      <td>{row.status}</td>
-                                      <td>{row.sessionCount}</td>
-                                      <td>{row.completedCount}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          )}
-                        </section>
-
                         <TrendBarChart
                           title="Procedure approval vs rejection trend"
                           points={timeSeries.procedureReviewsOverTime.map((p) => ({
@@ -998,6 +1093,160 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                           primaryLabel="Approved"
                           secondaryLabel="Rejected"
                         />
+                      </div>
+
+                      <section
+                        className="proc-subcard stack-2"
+                        aria-label="Most frequently referenced approved procedure versions"
+                      >
+                        <h3 className="type-label">
+                          Procedure-version usage across sessions (approved versions)
+                        </h3>
+                        {procedures.mostReferencedApprovedVersions.length === 0 ? (
+                          <p className="type-small">
+                            No approved procedure versions have been referenced by sessions in this
+                            scope.
+                          </p>
+                        ) : (
+                          <div className="analytics-table-wrap">
+                            <table className="analytics-table">
+                              <thead>
+                                <tr>
+                                  <th>Procedure version</th>
+                                  <th>Status</th>
+                                  <th>Sessions</th>
+                                  <th>Completed</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {procedures.mostReferencedApprovedVersions.map((row) => (
+                                  <tr key={row.procedureVersionId}>
+                                    <td>
+                                      {row.procedureCode} v{row.versionNumber} —{' '}
+                                      {row.procedureTitle}
+                                    </td>
+                                    <td>{row.status}</td>
+                                    <td>{row.sessionCount}</td>
+                                    <td>{row.completedCount}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </section>
+                    </>
+                  ) : null}
+
+                  {/* 5. EVIDENCE TAB */}
+                  {activeTab === 'evidence' && evidence ? (
+                    <>
+                      <div className="demo-notice" role="note">
+                        <strong>Traceability metrics only:</strong> Evidence counts and record
+                        coverage indicate whether at least one active file attachment is linked. An
+                        evidence association is not proof that a record is complete, accurate, or
+                        compliant.
+                      </div>
+
+                      <div className="analytics-kpi-grid">
+                        <KpiCard
+                          label="Total evidence records"
+                          value={evidence.totalEvidence}
+                          subtext={`${evidence.activeCount} active · ${evidence.archivedCount} archived · ${fmtBytes(evidence.totalFileSizeBytes)}`}
+                        />
+                        <KpiCard
+                          label="Active associations"
+                          value={evidence.totalActiveAssociations}
+                          subtext="Non-removed links across workspace entities"
+                        />
+                        <KpiCard
+                          label="Sessions with evidence"
+                          value={`${evidence.recordCoverage.teardownSessions.withEvidence} / ${evidence.recordCoverage.teardownSessions.total}`}
+                          subtext={`${evidence.recordCoverage.teardownSessions.withoutEvidence} without linked evidence`}
+                        />
+                        <KpiCard
+                          label="Incidents with evidence"
+                          value={`${evidence.recordCoverage.incidents.withEvidence} / ${evidence.recordCoverage.incidents.total}`}
+                          subtext={`${evidence.recordCoverage.incidents.withoutEvidence} without linked evidence`}
+                        />
+                      </div>
+
+                      <div className="analytics-two-col">
+                        <HorizontalBarChart
+                          title="Evidence by category"
+                          items={evidence.byCategory.map((c) => ({
+                            key: c.category,
+                            label: EVIDENCE_CATEGORY_LABELS[c.category],
+                            value: c.count,
+                            tone: 'purple',
+                          }))}
+                        />
+                        <HorizontalBarChart
+                          title="Evidence by file type (MIME)"
+                          items={evidence.byMimeType.map((m) => ({
+                            key: m.key,
+                            label: m.label,
+                            value: m.count,
+                            tone: 'blue',
+                          }))}
+                        />
+                        <HorizontalBarChart
+                          title="Active evidence associations by entity type"
+                          items={evidence.associationsByEntityType.map((a) => ({
+                            key: a.targetType,
+                            label: EVIDENCE_TARGET_TYPE_LABELS[a.targetType],
+                            value: a.count,
+                            tone: 'orange',
+                          }))}
+                        />
+                        <section
+                          className="proc-subcard stack-2"
+                          aria-label="Records with and without associated evidence"
+                        >
+                          <h3 className="type-label">
+                            Records with vs. without associated evidence
+                          </h3>
+                          <div className="analytics-table-wrap">
+                            <table className="analytics-table">
+                              <thead>
+                                <tr>
+                                  <th>Entity type</th>
+                                  <th>Total in scope</th>
+                                  <th>With evidence</th>
+                                  <th>Without evidence</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                <tr>
+                                  <td>Battery packs</td>
+                                  <td>{evidence.recordCoverage.batteryPacks.total}</td>
+                                  <td>{evidence.recordCoverage.batteryPacks.withEvidence}</td>
+                                  <td>{evidence.recordCoverage.batteryPacks.withoutEvidence}</td>
+                                </tr>
+                                <tr>
+                                  <td>Teardown sessions</td>
+                                  <td>{evidence.recordCoverage.teardownSessions.total}</td>
+                                  <td>{evidence.recordCoverage.teardownSessions.withEvidence}</td>
+                                  <td>
+                                    {evidence.recordCoverage.teardownSessions.withoutEvidence}
+                                  </td>
+                                </tr>
+                                <tr>
+                                  <td>Incidents</td>
+                                  <td>{evidence.recordCoverage.incidents.total}</td>
+                                  <td>{evidence.recordCoverage.incidents.withEvidence}</td>
+                                  <td>{evidence.recordCoverage.incidents.withoutEvidence}</td>
+                                </tr>
+                                <tr>
+                                  <td>Procedures</td>
+                                  <td>{evidence.recordCoverage.procedures.total}</td>
+                                  <td>{evidence.recordCoverage.procedures.withEvidence}</td>
+                                  <td>{evidence.recordCoverage.procedures.withoutEvidence}</td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        </section>
                       </div>
                     </>
                   ) : null}

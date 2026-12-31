@@ -7,6 +7,7 @@ import type {
   AuthSessionResponse,
   BatteryAnalyticsResponse,
   BatteryPack,
+  EvidenceAnalyticsResponse,
   IncidentAnalyticsResponse,
   IncidentDetail,
   OperatorAnalyticsResponse,
@@ -156,6 +157,7 @@ describe('Operational Analytics & Intelligence: Calculations, Filters, DEMO Isol
       '/api/analytics/sessions',
       '/api/analytics/incidents',
       '/api/analytics/procedures',
+      '/api/analytics/evidence',
       '/api/analytics/operators',
       '/api/analytics/timeseries',
     ];
@@ -242,6 +244,7 @@ describe('Operational Analytics & Intelligence: Calculations, Filters, DEMO Isol
           manufacturer: 'NorthCell',
           modelName: 'NC-400',
           chemistry: 'LFP',
+          packConfiguration: '100S1P',
           isDemo: false,
         }),
       })
@@ -599,6 +602,8 @@ describe('Operational Analytics & Intelligence: Calculations, Filters, DEMO Isol
     assert.deepEqual(batOp.recordSplit, { operationalCount: 2, demoCount: 1, totalAllCount: 3 });
     assert.ok(batOp.byChemistry.some((c) => c.key === 'Unspecified' && c.count === 1));
     assert.ok(batOp.byChemistry.some((c) => c.key === 'LFP' && c.count === 1));
+    assert.ok(batOp.byPackConfiguration.some((c) => c.key === 'Unspecified' && c.count === 1));
+    assert.ok(batOp.byPackConfiguration.some((c) => c.key === '100S1P' && c.count === 1));
 
     // DEMO-only and ALL scopes work explicitly
     const batDemo = (await (
@@ -641,6 +646,12 @@ describe('Operational Analytics & Intelligence: Calculations, Filters, DEMO Isol
     assert.equal(incOp.linkedToSessionCount, 2);
     assert.equal(incOp.linkedToSessionPercent, 66.67);
     assert.equal(incOp.linkedToObservationCount, 1);
+    assert.equal(incOp.unlinkedFromObservationCount, 2);
+    assert.deepEqual(incOp.observationCoverage, {
+      totalObservations: 1,
+      linkedObservationCount: 1,
+      unlinkedObservationCount: 0,
+    });
     assert.deepEqual(incOp.resolutionTimeStats, {
       averageHours: 6,
       minHours: 4,
@@ -662,6 +673,20 @@ describe('Operational Analytics & Intelligence: Calculations, Filters, DEMO Isol
     assert.equal(procOpStats.reviewSummary.approvalRatePercent, 50);
     assert.equal(procOpStats.mostReferencedApprovedVersions[0]?.procedureVersionId, opV2Id);
     assert.equal(procOpStats.mostReferencedApprovedVersions[0]?.sessionCount, 4);
+    assert.equal(
+      procOpStats.proceduresByLatestStatus.find((s) => s.status === 'APPROVED')?.count,
+      1,
+    );
+
+    // Evidence analytics endpoint works cleanly even when 0 evidence files are present
+    const evdEmpty = (await (
+      await fetch(`${baseUrl}/api/analytics/evidence`, { headers: { Cookie: supervisorCookie } })
+    ).json()) as EvidenceAnalyticsResponse;
+    assert.equal(evdEmpty.totalEvidence, 0);
+    assert.equal(evdEmpty.totalActiveAssociations, 0);
+    assert.equal(evdEmpty.recordCoverage.batteryPacks.total, 2);
+    assert.equal(evdEmpty.recordCoverage.batteryPacks.withEvidence, 0);
+    assert.equal(evdEmpty.recordCoverage.batteryPacks.withoutEvidence, 2);
 
     // Operator analytics: Tech 1 (2 assigned, 2 completed -> 100%, 2 incidents); Tech 2 (2 assigned, 1 started, 0 completed -> 0%, 1 incident); NO emails exposed!
     const opsRaw = await (

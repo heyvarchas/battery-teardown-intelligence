@@ -1,4 +1,6 @@
 import {
+  EVIDENCE_CATEGORIES,
+  EVIDENCE_TARGET_TYPES,
   INCIDENT_CLASSIFICATIONS,
   INCIDENT_SEVERITIES,
   INCIDENT_STATUSES,
@@ -9,6 +11,9 @@ import {
   type AnalyticsGranularity,
   type AnalyticsOverviewResponse,
   type BatteryAnalyticsResponse,
+  type EvidenceAnalyticsResponse,
+  type EvidenceCategory,
+  type EvidenceTargetType,
   type IncidentAnalyticsResponse,
   type IncidentClassification,
   type IncidentSeverity,
@@ -78,6 +83,7 @@ export interface AnalyticsRepository {
   getSessionAnalytics(filters: NormalizedAnalyticsFilters): Promise<SessionAnalyticsResponse>;
   getIncidentAnalytics(filters: NormalizedAnalyticsFilters): Promise<IncidentAnalyticsResponse>;
   getProcedureAnalytics(filters: NormalizedAnalyticsFilters): Promise<ProcedureAnalyticsResponse>;
+  getEvidenceAnalytics(filters: NormalizedAnalyticsFilters): Promise<EvidenceAnalyticsResponse>;
   getOperatorAnalytics(filters: NormalizedAnalyticsFilters): Promise<OperatorAnalyticsResponse>;
   getTimeSeriesAnalytics(filters: NormalizedAnalyticsFilters): Promise<TimeSeriesAnalyticsResponse>;
 }
@@ -228,7 +234,7 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
     if (scopeClause) scopedClauses.push(scopeClause);
     const scopedWhere = andWhere(scopedClauses);
 
-    const [splitRows, mfgRows, chemRows, modelRows] = await Promise.all([
+    const [splitRows, mfgRows, chemRows, configRows, modelRows] = await Promise.all([
       prisma.$queryRaw<
         Array<{ operational_count: number; demo_count: number; total_count: number }>
       >(
@@ -257,6 +263,15 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
           WHERE ${scopedWhere}
           GROUP BY COALESCE(NULLIF(TRIM(bp.chemistry), ''), 'Unspecified')
           ORDER BY count DESC, chemistry ASC
+        `,
+      ),
+      prisma.$queryRaw<Array<{ pack_configuration: string; count: number }>>(
+        Prisma.sql`
+          SELECT COALESCE(NULLIF(TRIM(bp.pack_configuration), ''), 'Unspecified') AS pack_configuration, COUNT(*)::int AS count
+          FROM battery_packs bp
+          WHERE ${scopedWhere}
+          GROUP BY COALESCE(NULLIF(TRIM(bp.pack_configuration), ''), 'Unspecified')
+          ORDER BY count DESC, pack_configuration ASC
         `,
       ),
       prisma.$queryRaw<
@@ -291,6 +306,11 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
       byChemistry: chemRows.map((r) => ({
         key: r.chemistry,
         label: r.chemistry,
+        count: Number(r.count),
+      })),
+      byPackConfiguration: configRows.map((r) => ({
+        key: r.pack_configuration,
+        label: r.pack_configuration,
         count: Number(r.count),
       })),
       byModel: modelRows.map((r) => ({
@@ -487,108 +507,127 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
     filters: NormalizedAnalyticsFilters,
   ): Promise<IncidentAnalyticsResponse> {
     const whereSql = this.buildIncidentWhere(filters);
+    const sessionWhere = this.buildSessionWhere(filters);
+    const obsScopeClause = buildDataScopeClause('inc', filters.applied.dataScope);
+    const linkedObsIncidentJoin = obsScopeClause
+      ? Prisma.sql`inc.session_observation_id = so.id AND inc.organization_id = ${filters.organizationId}::uuid AND ${obsScopeClause}`
+      : Prisma.sql`inc.session_observation_id = so.id AND inc.organization_id = ${filters.organizationId}::uuid`;
 
-    const [sevRows, classRows, statusRows, summaryRows, batteryRows] = await Promise.all([
-      prisma.$queryRaw<Array<{ severity: IncidentSeverity; count: number }>>(
-        Prisma.sql`
-          SELECT inc.severity, COUNT(*)::int AS count
-          FROM incidents inc
-          LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
-          LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
-          LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
-          WHERE ${whereSql}
-          GROUP BY inc.severity
-        `,
-      ),
-      prisma.$queryRaw<Array<{ classification: IncidentClassification; count: number }>>(
-        Prisma.sql`
-          SELECT inc.classification, COUNT(*)::int AS count
-          FROM incidents inc
-          LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
-          LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
-          LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
-          WHERE ${whereSql}
-          GROUP BY inc.classification
-        `,
-      ),
-      prisma.$queryRaw<Array<{ status: IncidentStatus; count: number }>>(
-        Prisma.sql`
-          SELECT inc.status, COUNT(*)::int AS count
-          FROM incidents inc
-          LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
-          LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
-          LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
-          WHERE ${whereSql}
-          GROUP BY inc.status
-        `,
-      ),
-      prisma.$queryRaw<
-        Array<{
-          total_incidents: number;
-          linked_session_count: number;
-          linked_observation_count: number;
-          resolution_sample_size: number;
-          avg_hours: number | null;
-          min_hours: number | null;
-          max_hours: number | null;
-        }>
-      >(
-        Prisma.sql`
-          SELECT
-            COUNT(*)::int AS total_incidents,
-            COUNT(*) FILTER (WHERE inc.teardown_session_id IS NOT NULL)::int AS linked_session_count,
-            COUNT(*) FILTER (WHERE inc.session_observation_id IS NOT NULL)::int AS linked_observation_count,
-            COUNT(*) FILTER (
-              WHERE inc.status IN ('RESOLVED', 'CLOSED')
-                AND inc.resolved_at IS NOT NULL
-                AND inc.resolved_at >= inc.created_at
-            )::int AS resolution_sample_size,
-            AVG(EXTRACT(EPOCH FROM (inc.resolved_at - inc.created_at)) / 3600.0) FILTER (
-              WHERE inc.status IN ('RESOLVED', 'CLOSED')
-                AND inc.resolved_at IS NOT NULL
-                AND inc.resolved_at >= inc.created_at
-            ) AS avg_hours,
-            MIN(EXTRACT(EPOCH FROM (inc.resolved_at - inc.created_at)) / 3600.0) FILTER (
-              WHERE inc.status IN ('RESOLVED', 'CLOSED')
-                AND inc.resolved_at IS NOT NULL
-                AND inc.resolved_at >= inc.created_at
-            ) AS min_hours,
-            MAX(EXTRACT(EPOCH FROM (inc.resolved_at - inc.created_at)) / 3600.0) FILTER (
-              WHERE inc.status IN ('RESOLVED', 'CLOSED')
-                AND inc.resolved_at IS NOT NULL
-                AND inc.resolved_at >= inc.created_at
-            ) AS max_hours
-          FROM incidents inc
-          LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
-          LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
-          LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
-          WHERE ${whereSql}
-        `,
-      ),
-      prisma.$queryRaw<
-        Array<{
-          battery_pack_id: string | null;
-          manufacturer: string;
-          model_name: string;
-          count: number;
-        }>
-      >(
-        Prisma.sql`
-          SELECT
-            bp.id::text AS battery_pack_id,
-            COALESCE(bp.manufacturer, 'Unlinked') AS manufacturer,
-            COALESCE(bp.model_name, 'No battery linked') AS model_name,
-            COUNT(*)::int AS count
-          FROM incidents inc
-          LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
-          LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
-          LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
-          WHERE ${whereSql}
-          GROUP BY bp.id, bp.manufacturer, bp.model_name
-          ORDER BY count DESC, manufacturer ASC, model_name ASC
-        `,
-      ),
-    ]);
+    const [sevRows, classRows, statusRows, summaryRows, batteryRows, obsCoverageRows] =
+      await Promise.all([
+        prisma.$queryRaw<Array<{ severity: IncidentSeverity; count: number }>>(
+          Prisma.sql`
+            SELECT inc.severity, COUNT(*)::int AS count
+            FROM incidents inc
+            LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
+            LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
+            LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
+            WHERE ${whereSql}
+            GROUP BY inc.severity
+          `,
+        ),
+        prisma.$queryRaw<Array<{ classification: IncidentClassification; count: number }>>(
+          Prisma.sql`
+            SELECT inc.classification, COUNT(*)::int AS count
+            FROM incidents inc
+            LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
+            LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
+            LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
+            WHERE ${whereSql}
+            GROUP BY inc.classification
+          `,
+        ),
+        prisma.$queryRaw<Array<{ status: IncidentStatus; count: number }>>(
+          Prisma.sql`
+            SELECT inc.status, COUNT(*)::int AS count
+            FROM incidents inc
+            LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
+            LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
+            LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
+            WHERE ${whereSql}
+            GROUP BY inc.status
+          `,
+        ),
+        prisma.$queryRaw<
+          Array<{
+            total_incidents: number;
+            linked_session_count: number;
+            linked_observation_count: number;
+            resolution_sample_size: number;
+            avg_hours: number | null;
+            min_hours: number | null;
+            max_hours: number | null;
+          }>
+        >(
+          Prisma.sql`
+            SELECT
+              COUNT(*)::int AS total_incidents,
+              COUNT(*) FILTER (WHERE inc.teardown_session_id IS NOT NULL)::int AS linked_session_count,
+              COUNT(*) FILTER (WHERE inc.session_observation_id IS NOT NULL)::int AS linked_observation_count,
+              COUNT(*) FILTER (
+                WHERE inc.status IN ('RESOLVED', 'CLOSED')
+                  AND inc.resolved_at IS NOT NULL
+                  AND inc.resolved_at >= inc.created_at
+              )::int AS resolution_sample_size,
+              AVG(EXTRACT(EPOCH FROM (inc.resolved_at - inc.created_at)) / 3600.0) FILTER (
+                WHERE inc.status IN ('RESOLVED', 'CLOSED')
+                  AND inc.resolved_at IS NOT NULL
+                  AND inc.resolved_at >= inc.created_at
+              ) AS avg_hours,
+              MIN(EXTRACT(EPOCH FROM (inc.resolved_at - inc.created_at)) / 3600.0) FILTER (
+                WHERE inc.status IN ('RESOLVED', 'CLOSED')
+                  AND inc.resolved_at IS NOT NULL
+                  AND inc.resolved_at >= inc.created_at
+              ) AS min_hours,
+              MAX(EXTRACT(EPOCH FROM (inc.resolved_at - inc.created_at)) / 3600.0) FILTER (
+                WHERE inc.status IN ('RESOLVED', 'CLOSED')
+                  AND inc.resolved_at IS NOT NULL
+                  AND inc.resolved_at >= inc.created_at
+              ) AS max_hours
+            FROM incidents inc
+            LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
+            LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
+            LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
+            WHERE ${whereSql}
+          `,
+        ),
+        prisma.$queryRaw<
+          Array<{
+            battery_pack_id: string | null;
+            manufacturer: string;
+            model_name: string;
+            count: number;
+          }>
+        >(
+          Prisma.sql`
+            SELECT
+              bp.id::text AS battery_pack_id,
+              COALESCE(bp.manufacturer, 'Unlinked') AS manufacturer,
+              COALESCE(bp.model_name, 'No battery linked') AS model_name,
+              COUNT(*)::int AS count
+            FROM incidents inc
+            LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
+            LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
+            LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
+            WHERE ${whereSql}
+            GROUP BY bp.id, bp.manufacturer, bp.model_name
+            ORDER BY count DESC, manufacturer ASC, model_name ASC
+          `,
+        ),
+        prisma.$queryRaw<Array<{ total_observations: number; linked_observation_count: number }>>(
+          Prisma.sql`
+            SELECT
+              COUNT(DISTINCT so.id)::int AS total_observations,
+              COUNT(DISTINCT so.id) FILTER (WHERE inc.id IS NOT NULL)::int AS linked_observation_count
+            FROM session_observations so
+            INNER JOIN teardown_sessions ts ON ts.id = so.session_id
+            INNER JOIN battery_packs bp ON bp.id = ts.battery_pack_id
+            INNER JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
+            LEFT JOIN incidents inc ON ${linkedObsIncidentJoin}
+            WHERE ${sessionWhere}
+          `,
+        ),
+      ]);
 
     const sevMap = new Map(sevRows.map((r) => [r.severity, Number(r.count)]));
     const classMap = new Map(classRows.map((r) => [r.classification, Number(r.count)]));
@@ -602,9 +641,16 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
       min_hours: null,
       max_hours: null,
     };
+    const obsCov = obsCoverageRows[0] ?? {
+      total_observations: 0,
+      linked_observation_count: 0,
+    };
 
     const totalIncidents = Number(agg.total_incidents);
     const linkedToSessionCount = Number(agg.linked_session_count);
+    const linkedToObservationCount = Number(agg.linked_observation_count);
+    const totalObservations = Number(obsCov.total_observations);
+    const linkedObservations = Number(obsCov.linked_observation_count);
 
     return {
       appliedFilters: filters.applied,
@@ -623,7 +669,13 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
       })),
       linkedToSessionCount,
       linkedToSessionPercent: safePercent(linkedToSessionCount, totalIncidents),
-      linkedToObservationCount: Number(agg.linked_observation_count),
+      linkedToObservationCount,
+      unlinkedFromObservationCount: Math.max(0, totalIncidents - linkedToObservationCount),
+      observationCoverage: {
+        totalObservations,
+        linkedObservationCount: linkedObservations,
+        unlinkedObservationCount: Math.max(0, totalObservations - linkedObservations),
+      },
       byBatteryModel: batteryRows.map((r) => ({
         batteryPackId: r.battery_pack_id,
         manufacturer: r.manufacturer,
@@ -657,7 +709,14 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
     }
     const reviewWhere = andWhere(reviewClauses);
 
-    const [procSummaryRows, statusRows, distRows, topVersionsRows, reviewRows] = await Promise.all([
+    const [
+      procSummaryRows,
+      statusRows,
+      latestProcStatusRows,
+      distRows,
+      topVersionsRows,
+      reviewRows,
+    ] = await Promise.all([
       prisma.$queryRaw<
         Array<{
           total_procedures: number;
@@ -667,42 +726,58 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
         }>
       >(
         Prisma.sql`
-          SELECT
-            COUNT(DISTINCT p.id)::int AS total_procedures,
-            COUNT(DISTINCT p.id) FILTER (WHERE p.is_archived = FALSE)::int AS active_procedures,
-            COUNT(DISTINCT p.id) FILTER (WHERE p.is_archived = TRUE)::int AS archived_procedures,
-            COUNT(pv.id)::int AS total_versions
-          FROM procedures p
-          LEFT JOIN battery_packs bp ON bp.id = p.battery_pack_id
-          LEFT JOIN procedure_versions pv ON pv.procedure_id = p.id
-          WHERE ${procWhere}
-        `,
-      ),
-      prisma.$queryRaw<Array<{ status: ProcedureStatus; count: number }>>(
-        Prisma.sql`
-          SELECT pv.status, COUNT(*)::int AS count
-          FROM procedure_versions pv
-          INNER JOIN procedures p ON p.id = pv.procedure_id
-          LEFT JOIN battery_packs bp ON bp.id = p.battery_pack_id
-          WHERE ${procWhere}
-          GROUP BY pv.status
-        `,
-      ),
-      prisma.$queryRaw<Array<{ version_count: number; procedure_count: number }>>(
-        Prisma.sql`
-          SELECT version_count, COUNT(*)::int AS procedure_count
-          FROM (
-            SELECT p.id, COUNT(pv.id)::int AS version_count
+            SELECT
+              COUNT(DISTINCT p.id)::int AS total_procedures,
+              COUNT(DISTINCT p.id) FILTER (WHERE p.is_archived = FALSE)::int AS active_procedures,
+              COUNT(DISTINCT p.id) FILTER (WHERE p.is_archived = TRUE)::int AS archived_procedures,
+              COUNT(pv.id)::int AS total_versions
             FROM procedures p
             LEFT JOIN battery_packs bp ON bp.id = p.battery_pack_id
             LEFT JOIN procedure_versions pv ON pv.procedure_id = p.id
             WHERE ${procWhere}
-            GROUP BY p.id
-          ) sub
-          WHERE version_count > 0
-          GROUP BY version_count
-          ORDER BY version_count ASC
-        `,
+          `,
+      ),
+      prisma.$queryRaw<Array<{ status: ProcedureStatus; count: number }>>(
+        Prisma.sql`
+            SELECT pv.status, COUNT(*)::int AS count
+            FROM procedure_versions pv
+            INNER JOIN procedures p ON p.id = pv.procedure_id
+            LEFT JOIN battery_packs bp ON bp.id = p.battery_pack_id
+            WHERE ${procWhere}
+            GROUP BY pv.status
+          `,
+      ),
+      prisma.$queryRaw<Array<{ status: ProcedureStatus; count: number }>>(
+        Prisma.sql`
+            SELECT latest.status, COUNT(*)::int AS count
+            FROM (
+              SELECT DISTINCT ON (pv.procedure_id)
+                pv.procedure_id,
+                pv.status
+              FROM procedure_versions pv
+              INNER JOIN procedures p ON p.id = pv.procedure_id
+              LEFT JOIN battery_packs bp ON bp.id = p.battery_pack_id
+              WHERE ${procWhere}
+              ORDER BY pv.procedure_id, pv.version_number DESC
+            ) latest
+            GROUP BY latest.status
+          `,
+      ),
+      prisma.$queryRaw<Array<{ version_count: number; procedure_count: number }>>(
+        Prisma.sql`
+            SELECT version_count, COUNT(*)::int AS procedure_count
+            FROM (
+              SELECT p.id, COUNT(pv.id)::int AS version_count
+              FROM procedures p
+              LEFT JOIN battery_packs bp ON bp.id = p.battery_pack_id
+              LEFT JOIN procedure_versions pv ON pv.procedure_id = p.id
+              WHERE ${procWhere}
+              GROUP BY p.id
+            ) sub
+            WHERE version_count > 0
+            GROUP BY version_count
+            ORDER BY version_count ASC
+          `,
       ),
       prisma.$queryRaw<
         Array<{
@@ -717,40 +792,40 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
         }>
       >(
         Prisma.sql`
-          SELECT
-            pv.id::text AS procedure_version_id,
-            p.id::text AS procedure_id,
-            p.code AS procedure_code,
-            p.title AS procedure_title,
-            pv.version_number::int AS version_number,
-            pv.status,
-            COUNT(*)::int AS session_count,
-            COUNT(*) FILTER (WHERE ts.status = 'COMPLETED')::int AS completed_count
-          FROM teardown_sessions ts
-          INNER JOIN battery_packs bp ON bp.id = ts.battery_pack_id
-          INNER JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
-          INNER JOIN procedures p ON p.id = pv.procedure_id
-          WHERE ${sessionWhere}
-            AND pv.approved_at IS NOT NULL
-          GROUP BY pv.id, p.id, p.code, p.title, pv.version_number, pv.status
-          ORDER BY session_count DESC, p.code ASC, pv.version_number DESC
-          LIMIT 10
-        `,
+            SELECT
+              pv.id::text AS procedure_version_id,
+              p.id::text AS procedure_id,
+              p.code AS procedure_code,
+              p.title AS procedure_title,
+              pv.version_number::int AS version_number,
+              pv.status,
+              COUNT(*)::int AS session_count,
+              COUNT(*) FILTER (WHERE ts.status = 'COMPLETED')::int AS completed_count
+            FROM teardown_sessions ts
+            INNER JOIN battery_packs bp ON bp.id = ts.battery_pack_id
+            INNER JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
+            INNER JOIN procedures p ON p.id = pv.procedure_id
+            WHERE ${sessionWhere}
+              AND pv.approved_at IS NOT NULL
+            GROUP BY pv.id, p.id, p.code, p.title, pv.version_number, pv.status
+            ORDER BY session_count DESC, p.code ASC, pv.version_number DESC
+            LIMIT 10
+          `,
       ),
       prisma.$queryRaw<
         Array<{ total_reviews: number; approved_count: number; rejected_count: number }>
       >(
         Prisma.sql`
-          SELECT
-            COUNT(*)::int AS total_reviews,
-            COUNT(*) FILTER (WHERE pr.decision = 'APPROVED')::int AS approved_count,
-            COUNT(*) FILTER (WHERE pr.decision = 'REJECTED')::int AS rejected_count
-          FROM procedure_reviews pr
-          INNER JOIN procedure_versions pv ON pv.id = pr.procedure_version_id
-          INNER JOIN procedures p ON p.id = pv.procedure_id
-          LEFT JOIN battery_packs bp ON bp.id = p.battery_pack_id
-          WHERE ${reviewWhere}
-        `,
+            SELECT
+              COUNT(*)::int AS total_reviews,
+              COUNT(*) FILTER (WHERE pr.decision = 'APPROVED')::int AS approved_count,
+              COUNT(*) FILTER (WHERE pr.decision = 'REJECTED')::int AS rejected_count
+            FROM procedure_reviews pr
+            INNER JOIN procedure_versions pv ON pv.id = pr.procedure_version_id
+            INNER JOIN procedures p ON p.id = pv.procedure_id
+            LEFT JOIN battery_packs bp ON bp.id = p.battery_pack_id
+            WHERE ${reviewWhere}
+          `,
       ),
     ]);
 
@@ -761,6 +836,7 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
       total_versions: 0,
     };
     const statusMap = new Map(statusRows.map((r) => [r.status, Number(r.count)]));
+    const latestStatusMap = new Map(latestProcStatusRows.map((r) => [r.status, Number(r.count)]));
     const rev = reviewRows[0] ?? { total_reviews: 0, approved_count: 0, rejected_count: 0 };
 
     const totalProcedures = Number(summary.total_procedures);
@@ -781,6 +857,10 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
         status,
         count: statusMap.get(status) ?? 0,
       })),
+      proceduresByLatestStatus: PROCEDURE_STATUSES.map((status) => ({
+        status,
+        count: latestStatusMap.get(status) ?? 0,
+      })),
       versionDistribution: distRows.map((r) => ({
         versionCount: Number(r.version_count),
         procedureCount: Number(r.procedure_count),
@@ -800,6 +880,208 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
         approvedCount,
         rejectedCount,
         approvalRatePercent: safePercent(approvedCount, totalReviews),
+      },
+    };
+  }
+
+  async getEvidenceAnalytics(
+    filters: NormalizedAnalyticsFilters,
+  ): Promise<EvidenceAnalyticsResponse> {
+    const evClauses: Prisma.Sql[] = [
+      Prisma.sql`e.organization_id = ${filters.organizationId}::uuid`,
+    ];
+    const evScopeClause = buildDataScopeClause('e', filters.applied.dataScope);
+    if (evScopeClause) evClauses.push(evScopeClause);
+    evClauses.push(...buildDateClauses('e', 'uploaded_at', filters));
+    const evWhere = andWhere(evClauses);
+
+    const evJoinScopeClause = evScopeClause
+      ? Prisma.sql`e.id = ea.evidence_id AND e.organization_id = ${filters.organizationId}::uuid AND ${evScopeClause}`
+      : Prisma.sql`e.id = ea.evidence_id AND e.organization_id = ${filters.organizationId}::uuid`;
+
+    const batClauses: Prisma.Sql[] = [
+      Prisma.sql`bp.organization_id = ${filters.organizationId}::uuid`,
+      ...buildDateClauses('bp', 'created_at', filters),
+      ...buildBatteryClauses('bp', filters.applied),
+    ];
+    const batScope = buildDataScopeClause('bp', filters.applied.dataScope);
+    if (batScope) batClauses.push(batScope);
+    const batWhere = andWhere(batClauses);
+
+    const sessionWhere = this.buildSessionWhere(filters);
+    const incidentWhere = this.buildIncidentWhere(filters);
+    const procWhere = this.buildProcedureWhere(filters);
+
+    const [
+      summaryRows,
+      catRows,
+      mimeRows,
+      assocRows,
+      batCovRows,
+      sesCovRows,
+      incCovRows,
+      procCovRows,
+    ] = await Promise.all([
+      prisma.$queryRaw<
+        Array<{
+          total_evidence: number;
+          active_count: number;
+          archived_count: number;
+          total_bytes: bigint | number;
+        }>
+      >(
+        Prisma.sql`
+          SELECT
+            COUNT(*)::int AS total_evidence,
+            COUNT(*) FILTER (WHERE e.storage_status = 'ACTIVE')::int AS active_count,
+            COUNT(*) FILTER (WHERE e.storage_status = 'ARCHIVED')::int AS archived_count,
+            COALESCE(SUM(e.file_size_bytes), 0)::bigint AS total_bytes
+          FROM evidence e
+          WHERE ${evWhere}
+        `,
+      ),
+      prisma.$queryRaw<Array<{ category: EvidenceCategory; count: number }>>(
+        Prisma.sql`
+          SELECT e.category, COUNT(*)::int AS count
+          FROM evidence e
+          WHERE ${evWhere}
+          GROUP BY e.category
+        `,
+      ),
+      prisma.$queryRaw<Array<{ mime_type: string; count: number }>>(
+        Prisma.sql`
+          SELECT e.mime_type, COUNT(*)::int AS count
+          FROM evidence e
+          WHERE ${evWhere}
+          GROUP BY e.mime_type
+          ORDER BY count DESC, e.mime_type ASC
+        `,
+      ),
+      prisma.$queryRaw<Array<{ target_type: EvidenceTargetType; count: number }>>(
+        Prisma.sql`
+          SELECT ea.target_type, COUNT(*)::int AS count
+          FROM evidence_associations ea
+          INNER JOIN evidence e ON e.id = ea.evidence_id
+          WHERE ${evWhere}
+            AND ea.organization_id = ${filters.organizationId}::uuid
+            AND ea.removed_at IS NULL
+          GROUP BY ea.target_type
+        `,
+      ),
+      prisma.$queryRaw<Array<{ total: number; with_evidence: number }>>(
+        Prisma.sql`
+          SELECT
+            COUNT(DISTINCT bp.id)::int AS total,
+            COUNT(DISTINCT bp.id) FILTER (WHERE e.id IS NOT NULL)::int AS with_evidence
+          FROM battery_packs bp
+          LEFT JOIN evidence_associations ea
+            ON ea.organization_id = bp.organization_id
+            AND ea.target_type = 'BATTERY_PACK'
+            AND ea.battery_pack_id = bp.id
+            AND ea.removed_at IS NULL
+          LEFT JOIN evidence e ON ${evJoinScopeClause}
+          WHERE ${batWhere}
+        `,
+      ),
+      prisma.$queryRaw<Array<{ total: number; with_evidence: number }>>(
+        Prisma.sql`
+          SELECT
+            COUNT(DISTINCT ts.id)::int AS total,
+            COUNT(DISTINCT ts.id) FILTER (WHERE e.id IS NOT NULL)::int AS with_evidence
+          FROM teardown_sessions ts
+          INNER JOIN battery_packs bp ON bp.id = ts.battery_pack_id
+          INNER JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
+          LEFT JOIN evidence_associations ea
+            ON ea.organization_id = ts.organization_id
+            AND ea.target_type = 'TEARDOWN_SESSION'
+            AND ea.teardown_session_id = ts.id
+            AND ea.removed_at IS NULL
+          LEFT JOIN evidence e ON ${evJoinScopeClause}
+          WHERE ${sessionWhere}
+        `,
+      ),
+      prisma.$queryRaw<Array<{ total: number; with_evidence: number }>>(
+        Prisma.sql`
+          SELECT
+            COUNT(DISTINCT inc.id)::int AS total,
+            COUNT(DISTINCT inc.id) FILTER (WHERE e.id IS NOT NULL)::int AS with_evidence
+          FROM incidents inc
+          LEFT JOIN battery_packs bp ON bp.id = inc.battery_pack_id
+          LEFT JOIN teardown_sessions ts ON ts.id = inc.teardown_session_id
+          LEFT JOIN procedure_versions pv ON pv.id = ts.procedure_version_id
+          LEFT JOIN evidence_associations ea
+            ON ea.organization_id = inc.organization_id
+            AND ea.target_type = 'INCIDENT'
+            AND ea.incident_id = inc.id
+            AND ea.removed_at IS NULL
+          LEFT JOIN evidence e ON ${evJoinScopeClause}
+          WHERE ${incidentWhere}
+        `,
+      ),
+      prisma.$queryRaw<Array<{ total: number; with_evidence: number }>>(
+        Prisma.sql`
+          SELECT
+            COUNT(DISTINCT p.id)::int AS total,
+            COUNT(DISTINCT p.id) FILTER (WHERE e.id IS NOT NULL)::int AS with_evidence
+          FROM procedures p
+          LEFT JOIN battery_packs bp ON bp.id = p.battery_pack_id
+          LEFT JOIN evidence_associations ea
+            ON ea.organization_id = p.organization_id
+            AND ea.target_type = 'PROCEDURE'
+            AND ea.procedure_id = p.id
+            AND ea.removed_at IS NULL
+          LEFT JOIN evidence e ON ${evJoinScopeClause}
+          WHERE ${procWhere}
+        `,
+      ),
+    ]);
+
+    const summary = summaryRows[0] ?? {
+      total_evidence: 0,
+      active_count: 0,
+      archived_count: 0,
+      total_bytes: 0,
+    };
+    const catMap = new Map(catRows.map((r) => [r.category, Number(r.count)]));
+    const assocMap = new Map(assocRows.map((r) => [r.target_type, Number(r.count)]));
+    const totalActiveAssociations = assocRows.reduce((acc, r) => acc + Number(r.count), 0);
+
+    const toCov = (rows: Array<{ total: number; with_evidence: number }>) => {
+      const r = rows[0] ?? { total: 0, with_evidence: 0 };
+      const total = Number(r.total);
+      const withEvidence = Number(r.with_evidence);
+      return {
+        total,
+        withEvidence,
+        withoutEvidence: Math.max(0, total - withEvidence),
+      };
+    };
+
+    return {
+      appliedFilters: filters.applied,
+      totalEvidence: Number(summary.total_evidence),
+      activeCount: Number(summary.active_count),
+      archivedCount: Number(summary.archived_count),
+      totalFileSizeBytes: Number(summary.total_bytes),
+      byCategory: EVIDENCE_CATEGORIES.map((category) => ({
+        category,
+        count: catMap.get(category) ?? 0,
+      })),
+      byMimeType: mimeRows.map((r) => ({
+        key: r.mime_type,
+        label: r.mime_type,
+        count: Number(r.count),
+      })),
+      totalActiveAssociations,
+      associationsByEntityType: EVIDENCE_TARGET_TYPES.map((targetType) => ({
+        targetType,
+        count: assocMap.get(targetType) ?? 0,
+      })),
+      recordCoverage: {
+        batteryPacks: toCov(batCovRows),
+        teardownSessions: toCov(sesCovRows),
+        incidents: toCov(incCovRows),
+        procedures: toCov(procCovRows),
       },
     };
   }
@@ -1057,27 +1339,37 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
     filters: NormalizedAnalyticsFilters,
     now: Date,
   ): Promise<AnalyticsOverviewResponse> {
-    const [batteries, sessions, incidents, procedures, mfgOpts, chemOpts, modelOpts, procOpts] =
-      await Promise.all([
-        this.getBatteryAnalytics(filters),
-        this.getSessionAnalytics(filters),
-        this.getIncidentAnalytics(filters),
-        this.getProcedureAnalytics(filters),
-        prisma.$queryRaw<Array<{ manufacturer: string }>>(
-          Prisma.sql`SELECT DISTINCT manufacturer FROM battery_packs WHERE organization_id = ${filters.organizationId}::uuid ORDER BY manufacturer ASC`,
-        ),
-        prisma.$queryRaw<Array<{ chemistry: string }>>(
-          Prisma.sql`SELECT DISTINCT COALESCE(NULLIF(TRIM(chemistry), ''), 'Unspecified') AS chemistry FROM battery_packs WHERE organization_id = ${filters.organizationId}::uuid ORDER BY chemistry ASC`,
-        ),
-        prisma.$queryRaw<Array<{ model_name: string }>>(
-          Prisma.sql`SELECT DISTINCT model_name FROM battery_packs WHERE organization_id = ${filters.organizationId}::uuid ORDER BY model_name ASC`,
-        ),
-        prisma.procedure.findMany({
-          where: { organizationId: filters.organizationId },
-          select: { id: true, code: true, title: true, isDemo: true },
-          orderBy: { code: 'asc' },
-        }),
-      ]);
+    const [
+      batteries,
+      sessions,
+      incidents,
+      procedures,
+      evidence,
+      mfgOpts,
+      chemOpts,
+      modelOpts,
+      procOpts,
+    ] = await Promise.all([
+      this.getBatteryAnalytics(filters),
+      this.getSessionAnalytics(filters),
+      this.getIncidentAnalytics(filters),
+      this.getProcedureAnalytics(filters),
+      this.getEvidenceAnalytics(filters),
+      prisma.$queryRaw<Array<{ manufacturer: string }>>(
+        Prisma.sql`SELECT DISTINCT manufacturer FROM battery_packs WHERE organization_id = ${filters.organizationId}::uuid ORDER BY manufacturer ASC`,
+      ),
+      prisma.$queryRaw<Array<{ chemistry: string }>>(
+        Prisma.sql`SELECT DISTINCT COALESCE(NULLIF(TRIM(chemistry), ''), 'Unspecified') AS chemistry FROM battery_packs WHERE organization_id = ${filters.organizationId}::uuid ORDER BY chemistry ASC`,
+      ),
+      prisma.$queryRaw<Array<{ model_name: string }>>(
+        Prisma.sql`SELECT DISTINCT model_name FROM battery_packs WHERE organization_id = ${filters.organizationId}::uuid ORDER BY model_name ASC`,
+      ),
+      prisma.procedure.findMany({
+        where: { organizationId: filters.organizationId },
+        select: { id: true, code: true, title: true, isDemo: true },
+        orderBy: { code: 'asc' },
+      }),
+    ]);
 
     const activeSessionsCount = sessions.byStatus
       .filter((s) => s.status === 'IN_PROGRESS' || s.status === 'PAUSED')
@@ -1127,6 +1419,12 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
         approvedVersionsCount,
         inReviewVersionsCount,
         approvalRatePercent: procedures.reviewSummary.approvalRatePercent,
+      },
+      evidence: {
+        totalEvidence: evidence.totalEvidence,
+        activeCount: evidence.activeCount,
+        archivedCount: evidence.archivedCount,
+        totalActiveAssociations: evidence.totalActiveAssociations,
       },
       filterOptions: {
         manufacturers: mfgOpts.map((r) => r.manufacturer),

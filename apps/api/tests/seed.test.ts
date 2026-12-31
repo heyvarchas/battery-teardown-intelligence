@@ -15,15 +15,20 @@ import {
   DEFAULT_DEMO_ORGANIZATION_SLUG,
   LEGACY_DEMO_ORGANIZATION_SLUG,
   reviewProcedureVersionSchema,
+  type AnalyticsOverviewResponse,
+  type BatteryAnalyticsResponse,
+  type EvidenceAnalyticsResponse,
   type EvidenceListResponse,
   type IncidentAnalyticsResponse,
   type IncidentDetail,
   type IncidentHistoryResponse,
   type IncidentListResponse,
   type OperatorAnalyticsResponse,
+  type ProcedureAnalyticsResponse,
   type Role,
   type SessionAnalyticsResponse,
   type TeardownSessionListResponse,
+  type TimeSeriesAnalyticsResponse,
 } from '@battery-teardown/shared';
 
 import {
@@ -100,6 +105,7 @@ async function createMockSeedHarness(initial?: {
     procedureRepository,
     sessionRepository,
     incidentRepository,
+    evidenceRepository,
   );
   const notificationRepository = new InMemoryNotificationRepository(authRepository);
   const notificationService = new NotificationService(notificationRepository);
@@ -1209,6 +1215,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3, D4 & D5)', () => {
         ).json()) as IncidentAnalyticsResponse;
         assert.equal(opIncAnalytics.totalIncidents, 0);
         assert.equal(opIncAnalytics.resolutionTimeStats.sampleSize, 0);
+        assert.equal(opIncAnalytics.observationCoverage.totalObservations, 0);
 
         const demoIncAnalytics = (await (
           await fetch(`${baseUrl}/api/analytics/incidents?dataScope=DEMO`, {
@@ -1218,7 +1225,117 @@ describe('Demo Environment Seed (Phases D1, D2, D3, D4 & D5)', () => {
         assert.equal(demoIncAnalytics.totalIncidents, 9);
         assert.equal(demoIncAnalytics.linkedToSessionCount, 9);
         assert.equal(demoIncAnalytics.linkedToObservationCount, 8);
+        assert.equal(demoIncAnalytics.unlinkedFromObservationCount, 1);
+        assert.deepEqual(demoIncAnalytics.observationCoverage, {
+          totalObservations: 20,
+          linkedObservationCount: 7,
+          unlinkedObservationCount: 13,
+        });
         assert.ok(demoIncAnalytics.resolutionTimeStats.sampleSize >= 4);
+
+        // 9. D6 Comprehensive Analytics: Overview, Batteries (pack config), Procedures, Evidence, TimeSeries, Scopes, Filters, RBAC & Tenant Isolation
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/analytics/evidence?dataScope=DEMO`, {
+              headers: { Cookie: `bti_session=${tech1Token}` },
+            })
+          ).status,
+          403,
+        );
+
+        const demoOverview = (await (
+          await fetch(`${baseUrl}/api/analytics/overview?dataScope=DEMO`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as AnalyticsOverviewResponse;
+        assert.equal(demoOverview.batteries.totalBatteryPacks, 8);
+        assert.equal(demoOverview.sessions.totalSessions, 12);
+        assert.equal(demoOverview.incidents.totalIncidents, 9);
+        assert.equal(demoOverview.procedures.totalProcedures, 5);
+        assert.equal(demoOverview.evidence.totalEvidence, 25);
+        assert.equal(demoOverview.evidence.activeCount, 24); // EVD-VW-025 archived in step 6 above
+        assert.equal(demoOverview.evidence.archivedCount, 1);
+
+        const demoBats = (await (
+          await fetch(`${baseUrl}/api/analytics/batteries?dataScope=DEMO`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as BatteryAnalyticsResponse;
+        assert.ok(demoBats.byChemistry.some((c) => c.key === 'Unspecified' && c.count === 1));
+        assert.ok(
+          demoBats.byPackConfiguration.some((c) => c.key === 'Unspecified' && c.count === 1),
+        );
+
+        const demoProcs = (await (
+          await fetch(`${baseUrl}/api/analytics/procedures?dataScope=DEMO`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as ProcedureAnalyticsResponse;
+        assert.equal(demoProcs.totalProcedures, 5);
+        assert.equal(demoProcs.totalVersions, 7);
+        assert.equal(
+          demoProcs.proceduresByLatestStatus.find((s) => s.status === 'APPROVED')?.count,
+          2,
+        );
+        assert.equal(
+          demoProcs.proceduresByLatestStatus.find((s) => s.status === 'IN_REVIEW')?.count,
+          1,
+        );
+        assert.equal(
+          demoProcs.proceduresByLatestStatus.find((s) => s.status === 'DRAFT')?.count,
+          1,
+        );
+        assert.equal(
+          demoProcs.proceduresByLatestStatus.find((s) => s.status === 'REJECTED')?.count,
+          1,
+        );
+
+        const demoEvdAnalytics = (await (
+          await fetch(`${baseUrl}/api/analytics/evidence?dataScope=DEMO`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as EvidenceAnalyticsResponse;
+        assert.equal(demoEvdAnalytics.totalEvidence, 25);
+        assert.equal(demoEvdAnalytics.recordCoverage.batteryPacks.total, 8);
+        assert.equal(demoEvdAnalytics.recordCoverage.teardownSessions.total, 12);
+        assert.equal(demoEvdAnalytics.recordCoverage.incidents.total, 9);
+        assert.equal(demoEvdAnalytics.recordCoverage.procedures.total, 5);
+        assert.equal(demoEvdAnalytics.recordCoverage.procedures.withEvidence, 4);
+        assert.equal(demoEvdAnalytics.recordCoverage.procedures.withoutEvidence, 1);
+
+        const opEvdAnalytics = (await (
+          await fetch(`${baseUrl}/api/analytics/evidence`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as EvidenceAnalyticsResponse;
+        assert.equal(opEvdAnalytics.totalEvidence, 0);
+        assert.equal(opEvdAnalytics.totalActiveAssociations, 0);
+
+        const demoTs = (await (
+          await fetch(`${baseUrl}/api/analytics/timeseries?dataScope=DEMO&granularity=day`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as TimeSeriesAnalyticsResponse;
+        assert.equal(
+          demoTs.sessionsOverTime.reduce((sum, p) => sum + p.total, 0),
+          12,
+        );
+        assert.equal(
+          demoTs.incidentsOverTime.reduce((sum, p) => sum + p.total, 0),
+          9,
+        );
+
+        // Tenant isolation across analytics: my-workspace sees 0 even under dataScope=ALL
+        const opOrgOverview = (await (
+          await fetch(`${baseUrl}/api/analytics/overview?dataScope=ALL`, {
+            headers: { Cookie: `bti_session=${opAdminToken}` },
+          })
+        ).json()) as AnalyticsOverviewResponse;
+        assert.equal(opOrgOverview.batteries.totalBatteryPacks, 0);
+        assert.equal(opOrgOverview.sessions.totalSessions, 0);
+        assert.equal(opOrgOverview.incidents.totalIncidents, 0);
+        assert.equal(opOrgOverview.procedures.totalProcedures, 0);
+        assert.equal(opOrgOverview.evidence.totalEvidence, 0);
       } finally {
         await new Promise<void>((res, rej) => server.close((e) => (e ? rej(e) : res())));
       }

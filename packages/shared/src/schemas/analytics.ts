@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
 import {
+  ANALYTICS_DATA_SCOPES,
+  analyticsDataScopeSchema,
+  type AnalyticsDataScope,
+} from './dataScope.js';
+import { evidenceCategorySchema, evidenceTargetTypeSchema } from './evidence.js';
+import {
   incidentClassificationSchema,
   incidentSeveritySchema,
   incidentStatusSchema,
@@ -8,9 +14,7 @@ import {
 import { procedureStatusSchema } from './procedure.js';
 import { teardownSessionStatusSchema } from './session.js';
 
-export const ANALYTICS_DATA_SCOPES = ['OPERATIONAL', 'DEMO', 'ALL'] as const;
-export const analyticsDataScopeSchema = z.enum(ANALYTICS_DATA_SCOPES);
-export type AnalyticsDataScope = z.infer<typeof analyticsDataScopeSchema>;
+export { ANALYTICS_DATA_SCOPES, analyticsDataScopeSchema, type AnalyticsDataScope };
 
 export const ANALYTICS_GRANULARITIES = ['day', 'week', 'month'] as const;
 export const analyticsGranularitySchema = z.enum(ANALYTICS_GRANULARITIES);
@@ -19,7 +23,7 @@ export type AnalyticsGranularity = z.infer<typeof analyticsGranularitySchema>;
 export interface MetricDefinition {
   key: string;
   label: string;
-  category: 'battery' | 'session' | 'incident' | 'procedure' | 'operator';
+  category: 'battery' | 'session' | 'incident' | 'procedure' | 'evidence' | 'operator';
   formula: string;
   notes: string;
 }
@@ -89,6 +93,42 @@ export const ANALYTICS_METRIC_DEFINITIONS: readonly MetricDefinition[] = [
       '(Completed sessions assigned to operator / Started sessions assigned to operator) × 100',
     notes:
       'Returns null when an operator has 0 started sessions. Only non-sensitive display names and identifiers are exposed.',
+  },
+  {
+    key: 'battery_pack_configuration',
+    label: 'Battery packs by pack configuration',
+    category: 'battery',
+    formula:
+      'COUNT(battery_packs) grouped by COALESCE(NULLIF(TRIM(pack_configuration), ""), "Unspecified")',
+    notes:
+      'Missing or blank pack configuration values are preserved and explicitly reported under "Unspecified" rather than omitted.',
+  },
+  {
+    key: 'incident_observation_linkage',
+    label: 'Incident & observation linkage',
+    category: 'incident',
+    formula:
+      'Incidents with/without sessionObservationId; session observations with/without >= 1 linked incident',
+    notes:
+      'Descriptive linkage count only. Multiple incidents may reference the same observation when an authorized duplicate override is recorded; does not infer root causes.',
+  },
+  {
+    key: 'evidence_inventory_and_associations',
+    label: 'Evidence inventory and relational associations',
+    category: 'evidence',
+    formula:
+      'COUNT(evidence) by category and MIME type; COUNT(evidence_associations WHERE removed_at IS NULL) by entity type',
+    notes:
+      'Scoped to the active organization, dataset scope (OPERATIONAL/DEMO/ALL), and upload date range. Archived files remain counted in total and reported separately from active records.',
+  },
+  {
+    key: 'evidence_record_coverage',
+    label: 'Records with vs. without associated evidence',
+    category: 'evidence',
+    formula:
+      'COUNT(DISTINCT entities with >= 1 active evidence association in scope) vs. entities with 0 active associations',
+    notes:
+      'Indicates only whether an active file attachment is linked. An evidence association does not prove that a record is complete, accurate, or compliant.',
   },
 ] as const;
 
@@ -200,6 +240,7 @@ export const batteryAnalyticsSchema = z.object({
   }),
   byManufacturer: z.array(countBucketSchema),
   byChemistry: z.array(countBucketSchema),
+  byPackConfiguration: z.array(countBucketSchema),
   byModel: z.array(batteryModelCountSchema),
 });
 
@@ -251,6 +292,12 @@ export const incidentAnalyticsSchema = z.object({
   linkedToSessionCount: z.number().int().nonnegative(),
   linkedToSessionPercent: z.number().nullable(),
   linkedToObservationCount: z.number().int().nonnegative(),
+  unlinkedFromObservationCount: z.number().int().nonnegative(),
+  observationCoverage: z.object({
+    totalObservations: z.number().int().nonnegative(),
+    linkedObservationCount: z.number().int().nonnegative(),
+    unlinkedObservationCount: z.number().int().nonnegative(),
+  }),
   byBatteryModel: z.array(batteryModelCountSchema),
   resolutionTimeStats: z.object({
     averageHours: z.number().nullable(),
@@ -273,6 +320,12 @@ export const procedureAnalyticsSchema = z.object({
       count: z.number().int().nonnegative(),
     }),
   ),
+  proceduresByLatestStatus: z.array(
+    z.object({
+      status: procedureStatusSchema,
+      count: z.number().int().nonnegative(),
+    }),
+  ),
   versionDistribution: z.array(
     z.object({
       versionCount: z.number().int().positive(),
@@ -285,6 +338,40 @@ export const procedureAnalyticsSchema = z.object({
     approvedCount: z.number().int().nonnegative(),
     rejectedCount: z.number().int().nonnegative(),
     approvalRatePercent: z.number().nullable(),
+  }),
+});
+
+export const entityEvidenceCoverageSchema = z.object({
+  total: z.number().int().nonnegative(),
+  withEvidence: z.number().int().nonnegative(),
+  withoutEvidence: z.number().int().nonnegative(),
+});
+
+export const evidenceAnalyticsSchema = z.object({
+  appliedFilters: analyticsAppliedFiltersSchema,
+  totalEvidence: z.number().int().nonnegative(),
+  activeCount: z.number().int().nonnegative(),
+  archivedCount: z.number().int().nonnegative(),
+  totalFileSizeBytes: z.number().int().nonnegative(),
+  byCategory: z.array(
+    z.object({
+      category: evidenceCategorySchema,
+      count: z.number().int().nonnegative(),
+    }),
+  ),
+  byMimeType: z.array(countBucketSchema),
+  totalActiveAssociations: z.number().int().nonnegative(),
+  associationsByEntityType: z.array(
+    z.object({
+      targetType: evidenceTargetTypeSchema,
+      count: z.number().int().nonnegative(),
+    }),
+  ),
+  recordCoverage: z.object({
+    batteryPacks: entityEvidenceCoverageSchema,
+    teardownSessions: entityEvidenceCoverageSchema,
+    incidents: entityEvidenceCoverageSchema,
+    procedures: entityEvidenceCoverageSchema,
   }),
 });
 
@@ -374,6 +461,12 @@ export const analyticsOverviewSchema = z.object({
     inReviewVersionsCount: z.number().int().nonnegative(),
     approvalRatePercent: z.number().nullable(),
   }),
+  evidence: z.object({
+    totalEvidence: z.number().int().nonnegative(),
+    activeCount: z.number().int().nonnegative(),
+    archivedCount: z.number().int().nonnegative(),
+    totalActiveAssociations: z.number().int().nonnegative(),
+  }),
   filterOptions: z.object({
     manufacturers: z.array(z.string()),
     chemistries: z.array(z.string()),
@@ -400,6 +493,8 @@ export type BatteryAnalyticsResponse = z.infer<typeof batteryAnalyticsSchema>;
 export type SessionAnalyticsResponse = z.infer<typeof sessionAnalyticsSchema>;
 export type IncidentAnalyticsResponse = z.infer<typeof incidentAnalyticsSchema>;
 export type ProcedureAnalyticsResponse = z.infer<typeof procedureAnalyticsSchema>;
+export type EntityEvidenceCoverage = z.infer<typeof entityEvidenceCoverageSchema>;
+export type EvidenceAnalyticsResponse = z.infer<typeof evidenceAnalyticsSchema>;
 export type OperatorAnalyticsRow = z.infer<typeof operatorAnalyticsRowSchema>;
 export type OperatorAnalyticsResponse = z.infer<typeof operatorAnalyticsSchema>;
 export type SessionTimeSeriesPoint = z.infer<typeof sessionTimeSeriesPointSchema>;
