@@ -24,7 +24,10 @@ export interface EvidenceStorage {
     stream: Readable,
     options: { extension: string; maxBytes: number; now?: Date },
   ): Promise<SavedEvidenceFile>;
-  verifyAndOpenReadStream(storageKey: string, expectedSha256: string): Promise<VerifiedStreamResult>;
+  verifyAndOpenReadStream(
+    storageKey: string,
+    expectedSha256: string,
+  ): Promise<VerifiedStreamResult>;
   deleteTemporaryObject(storageKey: string): Promise<void>;
 }
 
@@ -44,7 +47,8 @@ export class InvalidStorageKeyError extends Error {
   }
 }
 
-const STORAGE_KEY_PATTERN = /^\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{2,5}$/;
+const STORAGE_KEY_PATTERN =
+  /^\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{2,5}$/;
 
 export const MIME_TO_SAFE_EXT: Record<AllowedEvidenceMimeType, string> = {
   'image/png': 'png',
@@ -56,7 +60,13 @@ export const MIME_TO_SAFE_EXT: Record<AllowedEvidenceMimeType, string> = {
 };
 
 export function isValidStorageKey(key: string): boolean {
-  if (!key || key.includes('..') || key.includes('\\') || key.includes('\0') || key.startsWith('/')) {
+  if (
+    !key ||
+    key.includes('..') ||
+    key.includes('\\') ||
+    key.includes('\0') ||
+    key.startsWith('/')
+  ) {
     return false;
   }
   return STORAGE_KEY_PATTERN.test(key);
@@ -83,7 +93,9 @@ export function validateFileSignature(
   declaredMime: string,
   headerSample: Buffer,
   sizeBytes: number,
-): { ok: true; canonicalMime: AllowedEvidenceMimeType; extension: string } | { ok: false; reason: string } {
+):
+  | { ok: true; canonicalMime: AllowedEvidenceMimeType; extension: string }
+  | { ok: false; reason: string } {
   const normalizedMime = declaredMime.split(';')[0]?.trim().toLowerCase() ?? '';
   if (sizeBytes <= 0 || headerSample.length === 0) {
     return { ok: false, reason: 'Uploaded file is empty.' };
@@ -195,7 +207,9 @@ export class LocalEvidenceStorage implements EvidenceStorage {
       ? this.rootDir
       : `${this.rootDir}${path.sep}`;
     if (!resolved.startsWith(expectedPrefix)) {
-      throw new InvalidStorageKeyError('Storage key attempted path traversal outside storage root.');
+      throw new InvalidStorageKeyError(
+        'Storage key attempted path traversal outside storage root.',
+      );
     }
     return resolved;
   }

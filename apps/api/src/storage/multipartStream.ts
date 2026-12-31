@@ -110,8 +110,11 @@ export async function parseMultipartEvidenceUpload(
   let currentFileStream: PassThrough | null = null;
   let currentFileSavePromise: Promise<SavedEvidenceFile> | null = null;
   let currentFileSaveError: Error | null = null;
-  let currentFileMeta: { fieldName: string; originalFilename: string; declaredMimeType: string } | null =
-    null;
+  let currentFileMeta: {
+    fieldName: string;
+    originalFilename: string;
+    declaredMimeType: string;
+  } | null = null;
 
   const MAX_HEADER_BYTES = 16 * 1024;
   const MAX_FIELD_BYTES = 64 * 1024;
@@ -160,7 +163,11 @@ export async function parseMultipartEvidenceUpload(
               state = 'HEADERS';
               progress = true;
             } else {
-              throw new MultipartParseError(400, 'INVALID_MULTIPART', 'Malformed multipart preamble.');
+              throw new MultipartParseError(
+                400,
+                'INVALID_MULTIPART',
+                'Malformed multipart preamble.',
+              );
             }
           } else if (buffer.length > firstDelimiter.length + 1024) {
             buffer = buffer.subarray(buffer.length - firstDelimiter.length);
@@ -169,7 +176,11 @@ export async function parseMultipartEvidenceUpload(
           const sepIdx = buffer.indexOf(headerSep);
           if (sepIdx === -1) {
             if (buffer.length > MAX_HEADER_BYTES) {
-              throw new MultipartParseError(400, 'HEADERS_TOO_LARGE', 'Multipart part headers too large.');
+              throw new MultipartParseError(
+                400,
+                'HEADERS_TOO_LARGE',
+                'Multipart part headers too large.',
+              );
             }
             break;
           }
@@ -225,7 +236,11 @@ export async function parseMultipartEvidenceUpload(
             const piece = buffer.subarray(0, delimIdx);
             currentFieldBytes += piece.length;
             if (currentFieldBytes > MAX_FIELD_BYTES) {
-              throw new MultipartParseError(400, 'FIELD_TOO_LARGE', `Form field "${currentFieldName}" is too large.`);
+              throw new MultipartParseError(
+                400,
+                'FIELD_TOO_LARGE',
+                `Form field "${currentFieldName}" is too large.`,
+              );
             }
             currentFieldChunks.push(piece);
             fields[currentFieldName] = Buffer.concat(currentFieldChunks).toString('utf8');
@@ -239,7 +254,11 @@ export async function parseMultipartEvidenceUpload(
               state = 'HEADERS';
               progress = true;
             } else {
-              throw new MultipartParseError(400, 'INVALID_MULTIPART', 'Malformed multipart boundary.');
+              throw new MultipartParseError(
+                400,
+                'INVALID_MULTIPART',
+                'Malformed multipart boundary.',
+              );
             }
           } else {
             const safeLen = buffer.length - (nextDelimiter.length + 2);
@@ -247,7 +266,11 @@ export async function parseMultipartEvidenceUpload(
               const piece = buffer.subarray(0, safeLen);
               currentFieldBytes += piece.length;
               if (currentFieldBytes > MAX_FIELD_BYTES) {
-                throw new MultipartParseError(400, 'FIELD_TOO_LARGE', `Form field "${currentFieldName}" is too large.`);
+                throw new MultipartParseError(
+                  400,
+                  'FIELD_TOO_LARGE',
+                  `Form field "${currentFieldName}" is too large.`,
+                );
               }
               currentFieldChunks.push(piece);
               buffer = buffer.subarray(safeLen);
@@ -273,7 +296,11 @@ export async function parseMultipartEvidenceUpload(
               state = 'HEADERS';
               progress = true;
             } else {
-              throw new MultipartParseError(400, 'INVALID_MULTIPART', 'Malformed multipart boundary.');
+              throw new MultipartParseError(
+                400,
+                'INVALID_MULTIPART',
+                'Malformed multipart boundary.',
+              );
             }
           } else {
             const safeLen = buffer.length - (nextDelimiter.length + 2);
@@ -287,7 +314,11 @@ export async function parseMultipartEvidenceUpload(
     }
 
     if (state !== 'DONE') {
-      throw new MultipartParseError(400, 'INCOMPLETE_MULTIPART', 'Incomplete multipart upload body.');
+      throw new MultipartParseError(
+        400,
+        'INCOMPLETE_MULTIPART',
+        'Incomplete multipart upload body.',
+      );
     }
 
     return { fields, file: uploadedFile };
