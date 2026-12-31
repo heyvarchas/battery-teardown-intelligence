@@ -35,6 +35,10 @@ import {
   type EvidenceRepository,
 } from '../src/repositories/evidenceRepository.js';
 import {
+  defaultIncidentRepository,
+  type IncidentRepository,
+} from '../src/repositories/incidentRepository.js';
+import {
   defaultProcedureRepository,
   type ProcedureRepository,
 } from '../src/repositories/procedureRepository.js';
@@ -55,6 +59,16 @@ import {
   type SeedEvidenceResult,
 } from './seedEvidence.js';
 import {
+  DEMO_INCIDENTS,
+  DEMO_SAFETY_USERS,
+  seedDemoIncidents,
+  validateD5IncidentFixtures,
+  type DemoIncidentSpec,
+  type DemoSafetyUserSpec,
+  type SafetyUserKey,
+  type SeedIncidentResult,
+} from './seedIncidents.js';
+import {
   DEMO_OPERATIONS_USERS,
   DEMO_TEARDOWN_SESSIONS,
   seedDemoTeardownSessions,
@@ -67,13 +81,19 @@ import {
 
 export {
   DEMO_EVIDENCE_ITEMS,
+  DEMO_INCIDENTS,
   DEMO_OPERATIONS_USERS,
+  DEMO_SAFETY_USERS,
   DEMO_TEARDOWN_SESSIONS,
   type DemoEvidenceSpec,
+  type DemoIncidentSpec,
   type DemoOperationsUserSpec,
+  type DemoSafetyUserSpec,
   type DemoTeardownSessionSpec,
   type OperationsUserKey,
+  type SafetyUserKey,
   type SeedEvidenceResult,
+  type SeedIncidentResult,
   type SeedTeardownSessionResult,
 };
 
@@ -838,6 +858,15 @@ export interface SeedPrismaClient {
       };
     }): Promise<number>;
   };
+  incident: {
+    count(args: {
+      where: {
+        organizationId?: string | { not: string };
+        isDemo?: boolean;
+        incidentCode?: { notIn: string[] };
+      };
+    }): Promise<number>;
+  };
 }
 
 export interface SeedOptions {
@@ -850,6 +879,7 @@ export interface SeedOptions {
   procedureRepository?: ProcedureRepository;
   sessionRepository?: SessionRepository;
   evidenceRepository?: EvidenceRepository;
+  incidentRepository?: IncidentRepository;
   evidenceStorage?: EvidenceStorage;
   auditRepository?: AuditRepository;
   notificationService?: NotificationService;
@@ -859,7 +889,7 @@ export interface SeedGovernanceUserResult {
   id: string;
   email: string;
   displayName: string;
-  role: Extract<Role, 'AUTHOR' | 'REVIEWER' | 'SUPERVISOR' | 'TECHNICIAN'>;
+  role: Extract<Role, 'AUTHOR' | 'REVIEWER' | 'SUPERVISOR' | 'SAFETY_OFFICER' | 'TECHNICIAN'>;
   action: SeedAction;
   details: string;
 }
@@ -898,10 +928,12 @@ export interface SeedReport {
   };
   governanceUsers: SeedGovernanceUserResult[];
   operationsUsers: SeedGovernanceUserResult[];
+  safetyUsers: SeedGovernanceUserResult[];
   batteryPacks: SeedBatteryPackResult[];
   procedures: SeedProcedureResult[];
   teardownSessions: SeedTeardownSessionResult[];
   evidence: SeedEvidenceResult[];
+  incidents: SeedIncidentResult[];
   summary: {
     governanceUsersCreated: number;
     governanceUsersUpdated: number;
@@ -909,6 +941,9 @@ export interface SeedReport {
     operationsUsersCreated: number;
     operationsUsersUpdated: number;
     operationsUsersPreserved: number;
+    safetyUsersCreated: number;
+    safetyUsersUpdated: number;
+    safetyUsersPreserved: number;
     packsCreated: number;
     packsUpdated: number;
     packsPreserved: number;
@@ -925,6 +960,12 @@ export interface SeedReport {
     evidenceUpdated: number;
     evidencePreserved: number;
     totalManagedDemoEvidence: number;
+    incidentsCreated: number;
+    incidentsUpdated: number;
+    incidentsPreserved: number;
+    totalManagedDemoIncidents: number;
+    incidentEvidenceLinksAdded: number;
+    incidentEvidenceLinksPreserved: number;
     additionalDemoPacksPreserved: number;
     operationalPacksInDemoOrgPreserved: number;
     additionalDemoProceduresPreserved: number;
@@ -933,11 +974,14 @@ export interface SeedReport {
     operationalSessionsInDemoOrgPreserved: number;
     additionalDemoEvidencePreserved: number;
     operationalEvidenceInDemoOrgPreserved: number;
+    additionalDemoIncidentsPreserved: number;
+    operationalIncidentsInDemoOrgPreserved: number;
     operationalOrganizationsUntouched: number;
     operationalPacksOutsideDemoOrgUntouched: number;
     operationalProceduresOutsideDemoOrgUntouched: number;
     operationalSessionsOutsideDemoOrgUntouched: number;
     operationalEvidenceOutsideDemoOrgUntouched: number;
+    operationalIncidentsOutsideDemoOrgUntouched: number;
   };
 }
 
@@ -1070,12 +1114,11 @@ function validateSeedFixtures(): void {
     }
   }
 
+  const sessionCodes = new Set(DEMO_TEARDOWN_SESSIONS.map((s) => s.sessionCode));
+  const evidenceCodes = new Set(DEMO_EVIDENCE_ITEMS.map((e) => e.evidenceCode));
   validateD3SessionFixtures(seenPackIds);
-  validateD4EvidenceFixtures(
-    seenPackIds,
-    seenProcCodes,
-    new Set(DEMO_TEARDOWN_SESSIONS.map((s) => s.sessionCode)),
-  );
+  validateD4EvidenceFixtures(seenPackIds, seenProcCodes, sessionCodes);
+  validateD5IncidentFixtures(seenPackIds, sessionCodes, evidenceCodes);
 }
 
 async function resolveAndSyncDemoOrganization(
@@ -1173,7 +1216,7 @@ async function resolveScopedDemoUsers<
     id: string;
     email: string;
     displayName: string;
-    role: Extract<Role, 'AUTHOR' | 'REVIEWER' | 'SUPERVISOR' | 'TECHNICIAN'>;
+    role: Extract<Role, 'AUTHOR' | 'REVIEWER' | 'SUPERVISOR' | 'SAFETY_OFFICER' | 'TECHNICIAN'>;
   },
 >(
   client: SeedPrismaClient,
@@ -1358,6 +1401,27 @@ async function resolveDemoOperationsUsers(
   }
 
   return { operatorIds, results };
+}
+
+async function resolveDemoSafetyUsers(
+  client: SeedPrismaClient,
+  organizationId: string,
+): Promise<{
+  safetyIds: Record<SafetyUserKey, string>;
+  results: SeedGovernanceUserResult[];
+}> {
+  const { resolvedBySpecId, results } = await resolveScopedDemoUsers(
+    client,
+    organizationId,
+    DEMO_SAFETY_USERS,
+  );
+
+  const safetyIds = {} as Record<SafetyUserKey, string>;
+  for (const spec of DEMO_SAFETY_USERS) {
+    safetyIds[spec.key] = resolvedBySpecId.get(spec.id)!;
+  }
+
+  return { safetyIds, results };
 }
 
 async function seedDemoProcedures(params: {
@@ -1660,6 +1724,7 @@ export async function seedDemoEnvironment(
   const procedureRepository = options.procedureRepository ?? defaultProcedureRepository;
   const sessionRepository = options.sessionRepository ?? defaultSessionRepository;
   const evidenceRepository = options.evidenceRepository ?? defaultEvidenceRepository;
+  const incidentRepository = options.incidentRepository ?? defaultIncidentRepository;
   const evidenceStorage = options.evidenceStorage ?? defaultEvidenceStorage;
   const auditRepository = options.auditRepository ?? defaultAuditRepository;
   const notificationService = options.notificationService;
@@ -1827,6 +1892,21 @@ export async function seedDemoEnvironment(
     auditRepository,
   });
 
+  // Phase D5: Resolve non-privileged synthetic DEMO safety identity & seed incidents
+  const safety = await resolveDemoSafetyUsers(client, organization.id);
+  const incidents = await seedDemoIncidents({
+    organizationId: organization.id,
+    actorIds: {
+      ...operations.operatorIds,
+      ...safety.safetyIds,
+    },
+    sessionRepository,
+    incidentRepository,
+    evidenceRepository,
+    auditRepository,
+    notificationService,
+  });
+
   const governanceUsersCreated = governance.results.filter((u) => u.action === 'CREATED').length;
   const governanceUsersUpdated = governance.results.filter((u) => u.action === 'UPDATED').length;
   const governanceUsersPreserved = governance.results.filter(
@@ -1838,6 +1918,10 @@ export async function seedDemoEnvironment(
   const operationsUsersPreserved = operations.results.filter(
     (u) => u.action === 'PRESERVED',
   ).length;
+
+  const safetyUsersCreated = safety.results.filter((u) => u.action === 'CREATED').length;
+  const safetyUsersUpdated = safety.results.filter((u) => u.action === 'UPDATED').length;
+  const safetyUsersPreserved = safety.results.filter((u) => u.action === 'PRESERVED').length;
 
   const proceduresCreated = procedures.filter((p) => p.action === 'CREATED').length;
   const proceduresUpdated = procedures.filter((p) => p.action === 'UPDATED').length;
@@ -1851,10 +1935,20 @@ export async function seedDemoEnvironment(
   const evidenceUpdated = evidence.filter((e) => e.action === 'UPDATED').length;
   const evidencePreserved = evidence.filter((e) => e.action === 'PRESERVED').length;
 
+  const incidentsCreated = incidents.filter((i) => i.action === 'CREATED').length;
+  const incidentsUpdated = incidents.filter((i) => i.action === 'UPDATED').length;
+  const incidentsPreserved = incidents.filter((i) => i.action === 'PRESERVED').length;
+  const incidentEvidenceLinksAdded = incidents.reduce((acc, i) => acc + i.evidenceLinksAdded, 0);
+  const incidentEvidenceLinksPreserved = incidents.reduce(
+    (acc, i) => acc + i.evidenceLinksPreserved,
+    0,
+  );
+
   const managedPackIds = batteryPacks.map((p) => p.id);
   const managedProcedureCodes = DEMO_PROCEDURES.map((p) => p.code);
   const managedSessionCodes = DEMO_TEARDOWN_SESSIONS.map((s) => s.sessionCode);
   const managedEvidenceCodes = DEMO_EVIDENCE_ITEMS.map((e) => e.evidenceCode);
+  const managedIncidentCodes = DEMO_INCIDENTS.map((i) => i.incidentCode);
 
   const [
     additionalDemoPacksPreserved,
@@ -1865,11 +1959,14 @@ export async function seedDemoEnvironment(
     operationalSessionsInDemoOrgPreserved,
     additionalDemoEvidencePreserved,
     operationalEvidenceInDemoOrgPreserved,
+    additionalDemoIncidentsPreserved,
+    operationalIncidentsInDemoOrgPreserved,
     operationalOrganizationsUntouched,
     operationalPacksOutsideDemoOrgUntouched,
     operationalProceduresOutsideDemoOrgUntouched,
     operationalSessionsOutsideDemoOrgUntouched,
     operationalEvidenceOutsideDemoOrgUntouched,
+    operationalIncidentsOutsideDemoOrgUntouched,
   ] = await Promise.all([
     client.batteryPack.count({
       where: {
@@ -1923,6 +2020,19 @@ export async function seedDemoEnvironment(
         isDemo: false,
       },
     }),
+    client.incident.count({
+      where: {
+        organizationId: organization.id,
+        isDemo: true,
+        incidentCode: { notIn: managedIncidentCodes },
+      },
+    }),
+    client.incident.count({
+      where: {
+        organizationId: organization.id,
+        isDemo: false,
+      },
+    }),
     client.organization.count({
       where: { isDemo: false },
     }),
@@ -1950,16 +2060,24 @@ export async function seedDemoEnvironment(
         isDemo: false,
       },
     }),
+    client.incident.count({
+      where: {
+        organizationId: { not: organization.id },
+        isDemo: false,
+      },
+    }),
   ]);
 
   return {
     organization,
     governanceUsers: governance.results,
     operationsUsers: operations.results,
+    safetyUsers: safety.results,
     batteryPacks,
     procedures,
     teardownSessions,
     evidence,
+    incidents,
     summary: {
       governanceUsersCreated,
       governanceUsersUpdated,
@@ -1967,6 +2085,9 @@ export async function seedDemoEnvironment(
       operationsUsersCreated,
       operationsUsersUpdated,
       operationsUsersPreserved,
+      safetyUsersCreated,
+      safetyUsersUpdated,
+      safetyUsersPreserved,
       packsCreated,
       packsUpdated,
       packsPreserved,
@@ -1983,6 +2104,12 @@ export async function seedDemoEnvironment(
       evidenceUpdated,
       evidencePreserved,
       totalManagedDemoEvidence: DEMO_EVIDENCE_ITEMS.length,
+      incidentsCreated,
+      incidentsUpdated,
+      incidentsPreserved,
+      totalManagedDemoIncidents: DEMO_INCIDENTS.length,
+      incidentEvidenceLinksAdded,
+      incidentEvidenceLinksPreserved,
       additionalDemoPacksPreserved,
       operationalPacksInDemoOrgPreserved,
       additionalDemoProceduresPreserved,
@@ -1991,18 +2118,21 @@ export async function seedDemoEnvironment(
       operationalSessionsInDemoOrgPreserved,
       additionalDemoEvidencePreserved,
       operationalEvidenceInDemoOrgPreserved,
+      additionalDemoIncidentsPreserved,
+      operationalIncidentsInDemoOrgPreserved,
       operationalOrganizationsUntouched,
       operationalPacksOutsideDemoOrgUntouched,
       operationalProceduresOutsideDemoOrgUntouched,
       operationalSessionsOutsideDemoOrgUntouched,
       operationalEvidenceOutsideDemoOrgUntouched,
+      operationalIncidentsOutsideDemoOrgUntouched,
     },
   };
 }
 
 export function formatSeedReport(report: SeedReport): string {
   const lines: string[] = [];
-  lines.push('[seed] Demo Environment Seeding Report (Phases D1 + D2 + D3 + D4)');
+  lines.push('[seed] Demo Environment Seeding Report (Phases D1 + D2 + D3 + D4 + D5)');
   lines.push(
     `[seed] Organization: ${report.organization.action} — "${report.organization.name}" (slug: ${report.organization.slug}, id: ${report.organization.id}, isDemo: ${report.organization.isDemo})`,
   );
@@ -2019,6 +2149,13 @@ export function formatSeedReport(report: SeedReport): string {
 
   lines.push('[seed] Synthetic DEMO Operations Identities:');
   for (const user of report.operationsUsers) {
+    lines.push(
+      `[seed]   [${user.action}] ${user.id} | ${user.displayName} <${user.email}> (${user.role}) | ${user.details}`,
+    );
+  }
+
+  lines.push('[seed] Synthetic DEMO Safety Identities:');
+  for (const user of report.safetyUsers) {
     lines.push(
       `[seed]   [${user.action}] ${user.id} | ${user.displayName} <${user.email}> (${user.role}) | ${user.details}`,
     );
@@ -2052,9 +2189,16 @@ export function formatSeedReport(report: SeedReport): string {
     );
   }
 
+  lines.push('[seed] Incident Management Records:');
+  for (const inc of report.incidents) {
+    lines.push(
+      `[seed]   [${inc.action}] ${inc.incidentCode} (${inc.id}) | ${inc.classification}/${inc.severity} | status=${inc.status} | session=${inc.sessionCode ?? 'none'} | obs=${inc.linkedToObservation ? 'yes' : 'no'} | inv=${inc.assignedInvestigatorEmail ?? 'unassigned'} | notes=${inc.noteCount} | events=${inc.eventCount} | evLinks=+${inc.evidenceLinksAdded}/=${inc.evidenceLinksPreserved} | ${inc.details}`,
+    );
+  }
+
   const s = report.summary;
   lines.push(
-    `[seed] Summary (Users): governance(created=${s.governanceUsersCreated}, updated=${s.governanceUsersUpdated}, preserved=${s.governanceUsersPreserved}), operations(created=${s.operationsUsersCreated}, updated=${s.operationsUsersUpdated}, preserved=${s.operationsUsersPreserved})`,
+    `[seed] Summary (Users): governance(created=${s.governanceUsersCreated}, updated=${s.governanceUsersUpdated}, preserved=${s.governanceUsersPreserved}), operations(created=${s.operationsUsersCreated}, updated=${s.operationsUsersUpdated}, preserved=${s.operationsUsersPreserved}), safety(created=${s.safetyUsersCreated}, updated=${s.safetyUsersUpdated}, preserved=${s.safetyUsersPreserved})`,
   );
   lines.push(
     `[seed] Summary (Batteries): created=${s.packsCreated}, updated=${s.packsUpdated}, preserved=${s.packsPreserved} (managed=${s.totalManagedDemoPacks})`,
@@ -2069,7 +2213,10 @@ export function formatSeedReport(report: SeedReport): string {
     `[seed] Summary (Evidence): created=${s.evidenceCreated}, updated=${s.evidenceUpdated}, preserved=${s.evidencePreserved} (managed=${s.totalManagedDemoEvidence})`,
   );
   lines.push(
-    `[seed] Safeguards: additionalDemoPacksPreserved=${s.additionalDemoPacksPreserved}, operationalPacksInDemoOrgPreserved=${s.operationalPacksInDemoOrgPreserved}, additionalDemoProceduresPreserved=${s.additionalDemoProceduresPreserved}, operationalProceduresInDemoOrgPreserved=${s.operationalProceduresInDemoOrgPreserved}, additionalDemoSessionsPreserved=${s.additionalDemoSessionsPreserved}, operationalSessionsInDemoOrgPreserved=${s.operationalSessionsInDemoOrgPreserved}, additionalDemoEvidencePreserved=${s.additionalDemoEvidencePreserved}, operationalEvidenceInDemoOrgPreserved=${s.operationalEvidenceInDemoOrgPreserved}, operationalOrganizationsUntouched=${s.operationalOrganizationsUntouched}, operationalPacksOutsideDemoOrgUntouched=${s.operationalPacksOutsideDemoOrgUntouched}, operationalProceduresOutsideDemoOrgUntouched=${s.operationalProceduresOutsideDemoOrgUntouched}, operationalSessionsOutsideDemoOrgUntouched=${s.operationalSessionsOutsideDemoOrgUntouched}, operationalEvidenceOutsideDemoOrgUntouched=${s.operationalEvidenceOutsideDemoOrgUntouched}`,
+    `[seed] Summary (Incidents): created=${s.incidentsCreated}, updated=${s.incidentsUpdated}, preserved=${s.incidentsPreserved} (managed=${s.totalManagedDemoIncidents}, evidenceLinksAdded=${s.incidentEvidenceLinksAdded}, evidenceLinksPreserved=${s.incidentEvidenceLinksPreserved})`,
+  );
+  lines.push(
+    `[seed] Safeguards: additionalDemoPacksPreserved=${s.additionalDemoPacksPreserved}, operationalPacksInDemoOrgPreserved=${s.operationalPacksInDemoOrgPreserved}, additionalDemoProceduresPreserved=${s.additionalDemoProceduresPreserved}, operationalProceduresInDemoOrgPreserved=${s.operationalProceduresInDemoOrgPreserved}, additionalDemoSessionsPreserved=${s.additionalDemoSessionsPreserved}, operationalSessionsInDemoOrgPreserved=${s.operationalSessionsInDemoOrgPreserved}, additionalDemoEvidencePreserved=${s.additionalDemoEvidencePreserved}, operationalEvidenceInDemoOrgPreserved=${s.operationalEvidenceInDemoOrgPreserved}, additionalDemoIncidentsPreserved=${s.additionalDemoIncidentsPreserved}, operationalIncidentsInDemoOrgPreserved=${s.operationalIncidentsInDemoOrgPreserved}, operationalOrganizationsUntouched=${s.operationalOrganizationsUntouched}, operationalPacksOutsideDemoOrgUntouched=${s.operationalPacksOutsideDemoOrgUntouched}, operationalProceduresOutsideDemoOrgUntouched=${s.operationalProceduresOutsideDemoOrgUntouched}, operationalSessionsOutsideDemoOrgUntouched=${s.operationalSessionsOutsideDemoOrgUntouched}, operationalEvidenceOutsideDemoOrgUntouched=${s.operationalEvidenceOutsideDemoOrgUntouched}, operationalIncidentsOutsideDemoOrgUntouched=${s.operationalIncidentsOutsideDemoOrgUntouched}`,
   );
   return lines.join('\n');
 }
@@ -2083,6 +2230,7 @@ async function main() {
       procedureRepository: defaultProcedureRepository,
       sessionRepository: defaultSessionRepository,
       evidenceRepository: defaultEvidenceRepository,
+      incidentRepository: defaultIncidentRepository,
       evidenceStorage: defaultEvidenceStorage,
       auditRepository: defaultAuditRepository,
       notificationService: defaultNotificationService,

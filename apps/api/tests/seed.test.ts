@@ -16,6 +16,10 @@ import {
   LEGACY_DEMO_ORGANIZATION_SLUG,
   reviewProcedureVersionSchema,
   type EvidenceListResponse,
+  type IncidentAnalyticsResponse,
+  type IncidentDetail,
+  type IncidentHistoryResponse,
+  type IncidentListResponse,
   type OperatorAnalyticsResponse,
   type Role,
   type SessionAnalyticsResponse,
@@ -25,9 +29,11 @@ import {
 import {
   DEMO_BATTERY_PACKS,
   DEMO_EVIDENCE_ITEMS,
+  DEMO_INCIDENTS,
   DEMO_NON_LOGIN_PASSWORD_HASH,
   DEMO_OPERATIONS_USERS,
   DEMO_PROCEDURES,
+  DEMO_SAFETY_USERS,
   DEMO_TEARDOWN_SESSIONS,
   seedDemoEnvironment,
   type BatteryPackSeedRecord,
@@ -430,6 +436,34 @@ async function createMockSeedHarness(initial?: {
         return count;
       },
     },
+    incident: {
+      async count({ where }) {
+        let count = 0;
+        for (const inc of incidentRepository.incidents.values()) {
+          if (
+            typeof where.organizationId === 'string' &&
+            inc.organizationId !== where.organizationId
+          ) {
+            continue;
+          }
+          if (
+            where.organizationId &&
+            typeof where.organizationId === 'object' &&
+            inc.organizationId === where.organizationId.not
+          ) {
+            continue;
+          }
+          if (where.isDemo !== undefined && inc.isDemo !== where.isDemo) {
+            continue;
+          }
+          if (where.incidentCode?.notIn && where.incidentCode.notIn.includes(inc.incidentCode)) {
+            continue;
+          }
+          count += 1;
+        }
+        return count;
+      },
+    },
   };
 
   return {
@@ -442,6 +476,7 @@ async function createMockSeedHarness(initial?: {
     batteryRepository,
     procedureRepository,
     sessionRepository,
+    incidentRepository,
     evidenceRepository,
     evidenceStorage,
     tempStorageDir,
@@ -453,8 +488,8 @@ async function createMockSeedHarness(initial?: {
   };
 }
 
-describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
-  it('defines valid D1–D4 fixtures including 25 readable synthetic evidence files passing signature validation', async () => {
+describe('Demo Environment Seed (Phases D1, D2, D3, D4 & D5)', () => {
+  it('defines valid D1–D5 fixtures including 25 readable synthetic evidence files and 9 incident scenarios', async () => {
     assert.equal(DEMO_BATTERY_PACKS.length, 8);
     for (const pack of DEMO_BATTERY_PACKS) {
       const parsed = createBatteryPackSchema.parse({
@@ -503,8 +538,10 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
     }
 
     assert.equal(DEMO_OPERATIONS_USERS.length, 4);
+    assert.equal(DEMO_SAFETY_USERS.length, 1);
     assert.equal(DEMO_TEARDOWN_SESSIONS.length, 12);
     assert.equal(DEMO_EVIDENCE_ITEMS.length, 25);
+    assert.equal(DEMO_INCIDENTS.length, 9);
 
     const mimeCounts = new Map<string, number>();
     for (const item of DEMO_EVIDENCE_ITEMS) {
@@ -528,7 +565,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
     assert.equal(await verifyPassword(DEMO_NON_LOGIN_PASSWORD_HASH, 'anything'), false);
   });
 
-  it('seeds D1–D4 idempotently, verifies stored files and SHA-256 hashes, and preserves D1–D3 records', async () => {
+  it('seeds D1–D5 idempotently, verifies stored files and incident lifecycle, and preserves D1–D4 records', async () => {
     const operationalOrgId = '6b225365-bcd5-4d33-bb97-8606e2a1e43d';
     const operationalPack: BatteryPackSeedRecord = {
       id: '33333333-3333-4333-8333-333333333301',
@@ -571,11 +608,12 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
     });
 
     try {
-      // Run 1: seeds D1 + D2 + D3 + D4
+      // Run 1: seeds D1 + D2 + D3 + D4 + D5
       const run1 = await seedDemoEnvironment(harness.client, {
         procedureRepository: harness.procedureRepository,
         sessionRepository: harness.sessionRepository,
         evidenceRepository: harness.evidenceRepository,
+        incidentRepository: harness.incidentRepository,
         evidenceStorage: harness.evidenceStorage,
         auditRepository: harness.auditRepository,
         notificationService: harness.notificationService,
@@ -584,6 +622,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
       assert.equal(run1.organization.action, 'UPDATED');
       assert.equal(run1.organization.name, DEFAULT_DEMO_ORGANIZATION_NAME);
       assert.equal(run1.organization.slug, DEFAULT_DEMO_ORGANIZATION_SLUG);
+      assert.equal(run1.summary.safetyUsersCreated, 1);
       assert.equal(run1.summary.packsPreserved, 3);
       assert.equal(run1.summary.packsCreated, 5);
       assert.equal(run1.summary.proceduresCreated, 5);
@@ -591,6 +630,10 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
       assert.equal(run1.summary.evidenceCreated, 25);
       assert.equal(run1.summary.evidenceUpdated, 0);
       assert.equal(run1.summary.evidencePreserved, 0);
+      assert.equal(run1.summary.incidentsCreated, 9);
+      assert.equal(run1.summary.incidentsUpdated, 0);
+      assert.equal(run1.summary.incidentsPreserved, 0);
+      assert.equal(run1.summary.incidentEvidenceLinksAdded, 16);
 
       // Verify all 25 files exist with valid opaque storage keys, matching SHA-256 hashes, and expected associations
       const assocCounts = new Map<string, number>();
@@ -617,7 +660,67 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
       assert.equal(assocCounts.get('SESSION_OBSERVATION'), 6);
       assert.equal(assocCounts.get('PROCEDURE'), 5);
       assert.equal(assocCounts.get('PROCEDURE_VERSION'), 2);
-      assert.equal(assocCounts.get('INCIDENT') ?? 0, 0);
+      assert.equal(assocCounts.get('INCIDENT'), 16);
+
+      // Verify D5 incident distributions, chronological immutable events, notes, and notifications
+      const incByClass = new Map<string, number>();
+      const incBySev = new Map<string, number>();
+      const incByStatus = new Map<string, number>();
+      const noteByType = new Map<string, number>();
+      let totalEvents = 0;
+
+      for (const inc of harness.incidentRepository.incidents.values()) {
+        assert.equal(inc.organizationId, DEFAULT_DEMO_ORGANIZATION_ID);
+        assert.equal(inc.isDemo, true);
+        incByClass.set(inc.classification, (incByClass.get(inc.classification) ?? 0) + 1);
+        incBySev.set(inc.severity, (incBySev.get(inc.severity) ?? 0) + 1);
+        incByStatus.set(inc.status, (incByStatus.get(inc.status) ?? 0) + 1);
+
+        let prevEvMs = 0;
+        for (const ev of inc.events) {
+          const evMs = Date.parse(ev.createdAt);
+          assert.ok(evMs >= prevEvMs, `${inc.incidentCode} events must be chronological`);
+          prevEvMs = evMs;
+        }
+        totalEvents += inc.events.length;
+
+        for (const note of inc.notes) {
+          noteByType.set(note.noteType, (noteByType.get(note.noteType) ?? 0) + 1);
+        }
+      }
+
+      assert.equal(incByClass.get('ANOMALY'), 2);
+      assert.equal(incByClass.get('EQUIPMENT_FAILURE'), 1);
+      assert.equal(incByClass.get('PROCESS_DEVIATION'), 2);
+      assert.equal(incByClass.get('SAFETY_CONCERN'), 2);
+      assert.equal(incByClass.get('DATA_INTEGRITY'), 1);
+      assert.equal(incByClass.get('OTHER'), 1);
+
+      assert.equal(incBySev.get('LOW'), 2);
+      assert.equal(incBySev.get('MEDIUM'), 4);
+      assert.equal(incBySev.get('HIGH'), 2);
+      assert.equal(incBySev.get('CRITICAL'), 1);
+
+      assert.equal(incByStatus.get('OPEN'), 1);
+      assert.equal(incByStatus.get('ACKNOWLEDGED'), 2);
+      assert.equal(incByStatus.get('UNDER_INVESTIGATION'), 2);
+      assert.equal(incByStatus.get('RESOLVED'), 2);
+      assert.equal(incByStatus.get('CLOSED'), 2);
+
+      assert.equal(noteByType.get('INVESTIGATION_UPDATE'), 3);
+      assert.equal(noteByType.get('EVIDENCE_REFERENCE'), 3);
+      assert.equal(noteByType.get('SAFETY_ASSESSMENT'), 2);
+      assert.equal(noteByType.get('COORDINATION'), 3);
+      assert.equal(noteByType.get('OTHER'), 1);
+      assert.ok(totalEvents >= 45);
+
+      const incNotifs = [...harness.notificationRepository.notifications.values()].filter(
+        (n) => n.category === 'INCIDENT',
+      );
+      assert.equal(incNotifs.length, 8);
+      assert.equal(incNotifs.filter((n) => n.eventType === 'INCIDENT_ASSIGNED').length, 7);
+      assert.equal(incNotifs.filter((n) => n.eventType === 'INCIDENT_REASSIGNED').length, 1);
+      assert.ok(incNotifs.every((n) => n.organizationId === DEFAULT_DEMO_ORGANIZATION_ID));
 
       // Verify D2 approved procedures remain intact
       const approvedCandidates = await harness.procedureRepository.listApprovedCandidates(
@@ -628,33 +731,45 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
         assert.equal(verifyApprovedVersionIntegrity(proc, proc.activeApprovedVersion!).ok, true);
       }
 
-      // Simulate manual edit on an existing DEMO evidence description; re-run must preserve it
+      // Simulate manual edits on existing DEMO evidence & incident; re-run must preserve both
       const firstEvd = [...harness.evidenceRepository.records.values()].find(
         (e) => e.evidenceCode === 'EVD-VW-001',
       )!;
       firstEvd.description = 'DEMO — Manually edited description by presenter.';
+      const firstInc = [...harness.incidentRepository.incidents.values()].find(
+        (i) => i.incidentCode === 'INC-VW-009',
+      )!;
+      firstInc.title = 'DEMO — Manually edited incident title by presenter.';
 
       const auditCountAfterRun1 = harness.auditRepository.entries.length;
       const notifCountAfterRun1 = harness.notificationRepository.notifications.size;
 
-      // Run 2: completely idempotent — zero creates, zero updates, zero duplicate records or files
+      // Run 2: completely idempotent — zero creates, zero updates, zero duplicate records, links, or notifications
       const run2 = await seedDemoEnvironment(harness.client, {
         procedureRepository: harness.procedureRepository,
         sessionRepository: harness.sessionRepository,
         evidenceRepository: harness.evidenceRepository,
+        incidentRepository: harness.incidentRepository,
         evidenceStorage: harness.evidenceStorage,
         auditRepository: harness.auditRepository,
         notificationService: harness.notificationService,
       });
 
       assert.equal(run2.organization.action, 'PRESERVED');
+      assert.equal(run2.summary.safetyUsersPreserved, 1);
       assert.equal(run2.summary.packsPreserved, 8);
       assert.equal(run2.summary.proceduresPreserved, 5);
       assert.equal(run2.summary.sessionsPreserved, 12);
       assert.equal(run2.summary.evidenceCreated, 0);
       assert.equal(run2.summary.evidenceUpdated, 0);
       assert.equal(run2.summary.evidencePreserved, 25);
+      assert.equal(run2.summary.incidentsCreated, 0);
+      assert.equal(run2.summary.incidentsUpdated, 0);
+      assert.equal(run2.summary.incidentsPreserved, 9);
+      assert.equal(run2.summary.incidentEvidenceLinksAdded, 0);
+      assert.equal(run2.summary.incidentEvidenceLinksPreserved, 16);
       assert.equal(firstEvd.description, 'DEMO — Manually edited description by presenter.');
+      assert.equal(firstInc.title, 'DEMO — Manually edited incident title by presenter.');
       assert.deepEqual(harness.batteryPacks.get(operationalPack.id), operationalPack);
       assert.equal(harness.auditRepository.entries.length, auditCountAfterRun1);
       assert.equal(harness.notificationRepository.notifications.size, notifCountAfterRun1);
@@ -663,7 +778,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
     }
   });
 
-  it('enforces download authorization, security headers, tamper fail-closed, archive/removal, tenant isolation, and analytics on seeded D3/D4 data', async () => {
+  it('enforces download authorization, incident RBAC, duplicate detection, tenant isolation, and analytics on seeded D3/D4/D5 data', async () => {
     const operationalOrgId = '6b225365-bcd5-4d33-bb97-8606e2a1e43d';
     const harness = await createMockSeedHarness({
       organizations: [
@@ -692,14 +807,16 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
         procedureRepository: harness.procedureRepository,
         sessionRepository: harness.sessionRepository,
         evidenceRepository: harness.evidenceRepository,
+        incidentRepository: harness.incidentRepository,
         evidenceStorage: harness.evidenceStorage,
         auditRepository: harness.auditRepository,
         notificationService: harness.notificationService,
       });
 
-      const authSecret = 'test-d4-api-verification-secret-at-least-32-chars';
+      const authSecret = 'test-d5-api-verification-secret-at-least-32-chars';
       const expiresAt = new Date(Date.now() + 60_000);
       const supervisorSpec = DEMO_OPERATIONS_USERS.find((u) => u.key === 'SUPERVISOR')!;
+      const safetySpec = DEMO_SAFETY_USERS.find((u) => u.key === 'SAFETY_OFFICER')!;
       const tech1Spec = DEMO_OPERATIONS_USERS.find((u) => u.key === 'TECH_1')!;
       const tech2Spec = DEMO_OPERATIONS_USERS.find((u) => u.key === 'TECH_2')!;
 
@@ -712,13 +829,15 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
         roles: ['ADMINISTRATOR'],
       });
 
-      const supToken = 'seed-d4-sup-token-000000000000001';
-      const tech1Token = 'seed-d4-tech1-token-0000000000002';
-      const tech2Token = 'seed-d4-tech2-token-0000000000003';
-      const opAdminToken = 'seed-d4-op-token-0000000000000004';
+      const supToken = 'seed-d5-sup-token-000000000000001';
+      const safetyToken = 'seed-d5-safety-token-000000000005';
+      const tech1Token = 'seed-d5-tech1-token-0000000000002';
+      const tech2Token = 'seed-d5-tech2-token-0000000000003';
+      const opAdminToken = 'seed-d5-op-token-0000000000000004';
 
       for (const [uid, orgId, raw] of [
         [supervisorSpec.id, DEFAULT_DEMO_ORGANIZATION_ID, supToken],
+        [safetySpec.id, DEFAULT_DEMO_ORGANIZATION_ID, safetyToken],
         [tech1Spec.id, DEFAULT_DEMO_ORGANIZATION_ID, tech1Token],
         [tech2Spec.id, DEFAULT_DEMO_ORGANIZATION_ID, tech2Token],
         [opAdmin.user.id, operationalOrgId, opAdminToken],
@@ -738,6 +857,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
         batteryRepository: harness.batteryRepository,
         procedureRepository: harness.procedureRepository,
         sessionRepository: harness.sessionRepository,
+        incidentRepository: harness.incidentRepository,
         evidenceRepository: harness.evidenceRepository,
         evidenceStorage: harness.evidenceStorage,
         analyticsRepository: harness.analyticsRepository,
@@ -881,7 +1001,224 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
             headers: { Cookie: `bti_session=${supToken}` },
           })
         ).json()) as OperatorAnalyticsResponse;
-        assert.equal(demoOps.totalActiveOperators, 3);
+        // 3 assigned session technicians (TECH_1..3) + SUPERVISOR (reporter of INC-VW-005)
+        assert.equal(demoOps.totalActiveOperators, 4);
+
+        // 8. D5 Incident APIs: listing, filtering, duplicate override metadata, RBAC, evidence access, tenant isolation, analytics
+        const supIncRes = await fetch(`${baseUrl}/api/incidents`, {
+          headers: { Cookie: `bti_session=${supToken}` },
+        });
+        assert.equal(supIncRes.status, 200);
+        const supInc = (await supIncRes.json()) as IncidentListResponse;
+        assert.equal(supInc.total, 9);
+
+        // Filter by classification, severity, status
+        const safetyInc = (await (
+          await fetch(`${baseUrl}/api/incidents?classification=SAFETY_CONCERN`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as IncidentListResponse;
+        assert.equal(safetyInc.total, 2);
+
+        const critInc = (await (
+          await fetch(`${baseUrl}/api/incidents?severity=CRITICAL`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as IncidentListResponse;
+        assert.equal(critInc.total, 1);
+        assert.equal(critInc.items[0]!.incidentCode, 'INC-VW-005');
+
+        // Verify INC-VW-005 justified duplicate override event + linked evidence
+        const inc005 = critInc.items[0]!;
+        const inc005Hist = (await (
+          await fetch(`${baseUrl}/api/incidents/${inc005.id}/history`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as IncidentHistoryResponse;
+        assert.equal(inc005Hist.events[0]!.eventType, 'CREATED_FROM_OBSERVATION');
+        assert.equal(inc005Hist.events[0]!.metadata?.duplicateOverride, true);
+        assert.ok(inc005Hist.events.some((e) => e.eventType === 'INVESTIGATOR_REASSIGNED'));
+
+        // Verify INC-VW-006 reopened event history
+        const inc006 = supInc.items.find((i) => i.incidentCode === 'INC-VW-006')!;
+        const inc006Hist = (await (
+          await fetch(`${baseUrl}/api/incidents/${inc006.id}/history`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as IncidentHistoryResponse;
+        assert.ok(inc006Hist.events.some((e) => e.eventType === 'REOPENED'));
+
+        // Duplicate detection: creating another incident on SES-VW-002 obs#0 without override -> 409
+        const inc001 = supInc.items.find((i) => i.incidentCode === 'INC-VW-001')!;
+        const dupReject = await fetch(`${baseUrl}/api/incidents/from-observation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: `bti_session=${supToken}` },
+          body: JSON.stringify({
+            incidentCode: 'INC-VW-DUP-TEST',
+            sessionId: inc001.teardownSessionId,
+            observationId: inc001.sessionObservationId,
+            title: 'DEMO duplicate test',
+            description: 'Testing duplicate observation detection without override flag.',
+            classification: 'ANOMALY',
+            severity: 'LOW',
+          }),
+        });
+        assert.equal(dupReject.status, 409);
+
+        // Technician cannot override duplicate detection -> 403
+        const techDupOverride = await fetch(`${baseUrl}/api/incidents/from-observation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: `bti_session=${tech2Token}` },
+          body: JSON.stringify({
+            incidentCode: 'INC-VW-DUP-TECH',
+            sessionId: inc001.teardownSessionId,
+            observationId: inc001.sessionObservationId,
+            title: 'DEMO technician duplicate override attempt',
+            description: 'Technician attempting to override duplicate observation guard.',
+            classification: 'ANOMALY',
+            severity: 'LOW',
+            allowDuplicate: true,
+            duplicateJustification: 'Attempting override without incidents:manage permission.',
+          }),
+        });
+        assert.equal(techDupOverride.status, 403);
+
+        // SAFETY_CONCERN resolution blocked for SUPERVISOR (403 SAFETY_AUTHORIZATION_REQUIRED), allowed for SAFETY_OFFICER
+        const supResolveSafety = await fetch(`${baseUrl}/api/incidents/${inc005.id}/resolve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: `bti_session=${supToken}` },
+          body: JSON.stringify({
+            resolutionSummary:
+              'Supervisor attempting to resolve SAFETY_CONCERN without safety:manage.',
+          }),
+        });
+        assert.equal(supResolveSafety.status, 403);
+        const supSafetyErr = (await supResolveSafety.json()) as { error: { code: string } };
+        assert.equal(supSafetyErr.error.code, 'SAFETY_AUTHORIZATION_REQUIRED');
+
+        const safetyResolve = await fetch(`${baseUrl}/api/incidents/${inc005.id}/resolve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: `bti_session=${safetyToken}` },
+          body: JSON.stringify({
+            resolutionSummary:
+              'DEMO Safety Officer verified supplier datasheet addendum and cleared quarantine hold.',
+          }),
+        });
+        assert.equal(safetyResolve.status, 200);
+        assert.equal(((await safetyResolve.json()) as IncidentDetail).status, 'RESOLVED');
+
+        // SUPERVISOR still blocked from closing SAFETY_CONCERN (403), SAFETY_OFFICER succeeds (200)
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/incidents/${inc005.id}/close`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Cookie: `bti_session=${supToken}` },
+              body: JSON.stringify({}),
+            })
+          ).status,
+          403,
+        );
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/incidents/${inc005.id}/close`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Cookie: `bti_session=${safetyToken}` },
+              body: JSON.stringify({ notes: 'Safety Officer closure verified.' }),
+            })
+          ).status,
+          200,
+        );
+
+        // Technician restrictions: Tech 1 sees only own incidents (INC-VW-006, INC-VW-007), 403 on Tech 2's INC-VW-001, 403 on manage actions
+        const tech1Inc = (await (
+          await fetch(`${baseUrl}/api/incidents`, {
+            headers: { Cookie: `bti_session=${tech1Token}` },
+          })
+        ).json()) as IncidentListResponse;
+        assert.deepEqual(tech1Inc.items.map((i) => i.incidentCode).sort(), [
+          'INC-VW-006',
+          'INC-VW-007',
+        ]);
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/incidents/${inc001.id}`, {
+              headers: { Cookie: `bti_session=${tech1Token}` },
+            })
+          ).status,
+          403,
+        );
+        const inc009 = supInc.items.find((i) => i.incidentCode === 'INC-VW-009')!;
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/incidents/${inc009.id}/acknowledge`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Cookie: `bti_session=${tech1Token}` },
+              body: JSON.stringify({}),
+            })
+          ).status,
+          403,
+        );
+
+        // Evidence access via incident: EVD-VW-010 linked to Tech 2's SES-VW-005 & INC-VW-003 -> Tech 2 200, Tech 1 403
+        const inc003Evd = (await (
+          await fetch(`${baseUrl}/api/evidence?incidentId=${inc001.id}`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as EvidenceListResponse;
+        assert.equal(inc003Evd.total, 2);
+
+        const evd010 = supEvd.items.find((e) => e.evidenceCode === 'EVD-VW-010')!;
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/evidence/${evd010.id}/download`, {
+              headers: { Cookie: `bti_session=${tech2Token}` },
+            })
+          ).status,
+          200,
+        );
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/evidence/${evd010.id}/download`, {
+              headers: { Cookie: `bti_session=${tech1Token}` },
+            })
+          ).status,
+          403,
+        );
+
+        // Tenant isolation: my-workspace sees 0 incidents and 404 on VoltWorks incident ID
+        const opInc = (await (
+          await fetch(`${baseUrl}/api/incidents`, {
+            headers: { Cookie: `bti_session=${opAdminToken}` },
+          })
+        ).json()) as IncidentListResponse;
+        assert.equal(opInc.total, 0);
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/incidents/${inc001.id}`, {
+              headers: { Cookie: `bti_session=${opAdminToken}` },
+            })
+          ).status,
+          404,
+        );
+
+        // Incident analytics: OPERATIONAL excludes DEMO (0), DEMO includes all 9
+        const opIncAnalytics = (await (
+          await fetch(`${baseUrl}/api/analytics/incidents`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as IncidentAnalyticsResponse;
+        assert.equal(opIncAnalytics.totalIncidents, 0);
+        assert.equal(opIncAnalytics.resolutionTimeStats.sampleSize, 0);
+
+        const demoIncAnalytics = (await (
+          await fetch(`${baseUrl}/api/analytics/incidents?dataScope=DEMO`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as IncidentAnalyticsResponse;
+        assert.equal(demoIncAnalytics.totalIncidents, 9);
+        assert.equal(demoIncAnalytics.linkedToSessionCount, 9);
+        assert.equal(demoIncAnalytics.linkedToObservationCount, 8);
+        assert.ok(demoIncAnalytics.resolutionTimeStats.sampleSize >= 4);
       } finally {
         await new Promise<void>((res, rej) => server.close((e) => (e ? rej(e) : res())));
       }
@@ -930,6 +1267,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
         procedureRepository: harness.procedureRepository,
         sessionRepository: harness.sessionRepository,
         evidenceRepository: harness.evidenceRepository,
+        incidentRepository: harness.incidentRepository,
         evidenceStorage: harness.evidenceStorage,
         auditRepository: harness.auditRepository,
       });
@@ -944,6 +1282,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
         procedureRepository: harness.procedureRepository,
         sessionRepository: harness.sessionRepository,
         evidenceRepository: harness.evidenceRepository,
+        incidentRepository: harness.incidentRepository,
         evidenceStorage: harness.evidenceStorage,
         auditRepository: harness.auditRepository,
       });
@@ -959,6 +1298,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
             procedureRepository: opHarness.procedureRepository,
             sessionRepository: opHarness.sessionRepository,
             evidenceRepository: opHarness.evidenceRepository,
+            incidentRepository: opHarness.incidentRepository,
             evidenceStorage: opHarness.evidenceStorage,
             auditRepository: opHarness.auditRepository,
           }),
