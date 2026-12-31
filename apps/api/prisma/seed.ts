@@ -34,6 +34,33 @@ import {
   defaultProcedureRepository,
   type ProcedureRepository,
 } from '../src/repositories/procedureRepository.js';
+import {
+  defaultSessionRepository,
+  type SessionRepository,
+} from '../src/repositories/sessionRepository.js';
+import {
+  defaultNotificationService,
+  type NotificationService,
+} from '../src/services/notificationService.js';
+import {
+  DEMO_OPERATIONS_USERS,
+  DEMO_TEARDOWN_SESSIONS,
+  seedDemoTeardownSessions,
+  validateD3SessionFixtures,
+  type DemoOperationsUserSpec,
+  type DemoTeardownSessionSpec,
+  type OperationsUserKey,
+  type SeedTeardownSessionResult,
+} from './seedSessions.js';
+
+export {
+  DEMO_OPERATIONS_USERS,
+  DEMO_TEARDOWN_SESSIONS,
+  type DemoOperationsUserSpec,
+  type DemoTeardownSessionSpec,
+  type OperationsUserKey,
+  type SeedTeardownSessionResult,
+};
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const rootEnvPath = path.resolve(currentDir, '../../../.env');
@@ -778,6 +805,15 @@ export interface SeedPrismaClient {
       };
     }): Promise<number>;
   };
+  teardownSession: {
+    count(args: {
+      where: {
+        organizationId?: string | { not: string };
+        isDemo?: boolean;
+        sessionCode?: { notIn: string[] };
+      };
+    }): Promise<number>;
+  };
 }
 
 export interface SeedOptions {
@@ -788,14 +824,16 @@ export interface SeedOptions {
    */
   updateExistingDemo?: boolean;
   procedureRepository?: ProcedureRepository;
+  sessionRepository?: SessionRepository;
   auditRepository?: AuditRepository;
+  notificationService?: NotificationService;
 }
 
 export interface SeedGovernanceUserResult {
   id: string;
   email: string;
   displayName: string;
-  role: Extract<Role, 'AUTHOR' | 'REVIEWER'>;
+  role: Extract<Role, 'AUTHOR' | 'REVIEWER' | 'SUPERVISOR' | 'TECHNICIAN'>;
   action: SeedAction;
   details: string;
 }
@@ -833,12 +871,17 @@ export interface SeedReport {
     changedFields: string[];
   };
   governanceUsers: SeedGovernanceUserResult[];
+  operationsUsers: SeedGovernanceUserResult[];
   batteryPacks: SeedBatteryPackResult[];
   procedures: SeedProcedureResult[];
+  teardownSessions: SeedTeardownSessionResult[];
   summary: {
     governanceUsersCreated: number;
     governanceUsersUpdated: number;
     governanceUsersPreserved: number;
+    operationsUsersCreated: number;
+    operationsUsersUpdated: number;
+    operationsUsersPreserved: number;
     packsCreated: number;
     packsUpdated: number;
     packsPreserved: number;
@@ -847,13 +890,20 @@ export interface SeedReport {
     proceduresUpdated: number;
     proceduresPreserved: number;
     totalManagedDemoProcedures: number;
+    sessionsCreated: number;
+    sessionsUpdated: number;
+    sessionsPreserved: number;
+    totalManagedDemoSessions: number;
     additionalDemoPacksPreserved: number;
     operationalPacksInDemoOrgPreserved: number;
     additionalDemoProceduresPreserved: number;
     operationalProceduresInDemoOrgPreserved: number;
+    additionalDemoSessionsPreserved: number;
+    operationalSessionsInDemoOrgPreserved: number;
     operationalOrganizationsUntouched: number;
     operationalPacksOutsideDemoOrgUntouched: number;
     operationalProceduresOutsideDemoOrgUntouched: number;
+    operationalSessionsOutsideDemoOrgUntouched: number;
   };
 }
 
@@ -985,6 +1035,8 @@ function validateSeedFixtures(): void {
       }
     }
   }
+
+  validateD3SessionFixtures(seenPackIds);
 }
 
 async function resolveAndSyncDemoOrganization(
@@ -1077,17 +1129,23 @@ async function resolveAndSyncDemoOrganization(
   };
 }
 
-async function resolveDemoGovernanceUsers(
+async function resolveScopedDemoUsers<
+  TSpec extends {
+    id: string;
+    email: string;
+    displayName: string;
+    role: Extract<Role, 'AUTHOR' | 'REVIEWER' | 'SUPERVISOR' | 'TECHNICIAN'>;
+  },
+>(
   client: SeedPrismaClient,
   organizationId: string,
+  specs: readonly TSpec[],
 ): Promise<{
-  authorUserId: string;
-  reviewerUserId: string;
+  resolvedBySpecId: Map<string, string>;
   results: SeedGovernanceUserResult[];
 }> {
   const results: SeedGovernanceUserResult[] = [];
-  let authorUserId = '';
-  let reviewerUserId = '';
+  const resolvedBySpecId = new Map<string, string>();
 
   const userInclude = {
     memberships: {
@@ -1098,7 +1156,7 @@ async function resolveDemoGovernanceUsers(
     },
   };
 
-  for (const spec of DEMO_GOVERNANCE_USERS) {
+  for (const spec of specs) {
     const byId = await client.user.findUnique({ where: { id: spec.id }, include: userInclude });
     const byEmail = byId
       ? null
@@ -1128,9 +1186,7 @@ async function resolveDemoGovernanceUsers(
         },
       });
 
-      if (spec.role === 'AUTHOR') authorUserId = created.id;
-      if (spec.role === 'REVIEWER') reviewerUserId = created.id;
-
+      resolvedBySpecId.set(spec.id, created.id);
       results.push({
         id: created.id,
         email: created.email,
@@ -1169,9 +1225,7 @@ async function resolveDemoGovernanceUsers(
         },
       });
 
-      if (spec.role === 'AUTHOR') authorUserId = existing.id;
-      if (spec.role === 'REVIEWER') reviewerUserId = existing.id;
-
+      resolvedBySpecId.set(spec.id, existing.id);
       results.push({
         id: existing.id,
         email: existing.email,
@@ -1192,9 +1246,7 @@ async function resolveDemoGovernanceUsers(
         },
       });
 
-      if (spec.role === 'AUTHOR') authorUserId = existing.id;
-      if (spec.role === 'REVIEWER') reviewerUserId = existing.id;
-
+      resolvedBySpecId.set(spec.id, existing.id);
       results.push({
         id: existing.id,
         email: existing.email,
@@ -1206,9 +1258,7 @@ async function resolveDemoGovernanceUsers(
       continue;
     }
 
-    if (spec.role === 'AUTHOR') authorUserId = existing.id;
-    if (spec.role === 'REVIEWER') reviewerUserId = existing.id;
-
+    resolvedBySpecId.set(spec.id, existing.id);
     results.push({
       id: existing.id,
       email: existing.email,
@@ -1219,6 +1269,27 @@ async function resolveDemoGovernanceUsers(
     });
   }
 
+  return { resolvedBySpecId, results };
+}
+
+async function resolveDemoGovernanceUsers(
+  client: SeedPrismaClient,
+  organizationId: string,
+): Promise<{
+  authorUserId: string;
+  reviewerUserId: string;
+  results: SeedGovernanceUserResult[];
+}> {
+  const { resolvedBySpecId, results } = await resolveScopedDemoUsers(
+    client,
+    organizationId,
+    DEMO_GOVERNANCE_USERS,
+  );
+  const authorSpec = DEMO_GOVERNANCE_USERS.find((u) => u.role === 'AUTHOR')!;
+  const reviewerSpec = DEMO_GOVERNANCE_USERS.find((u) => u.role === 'REVIEWER')!;
+  const authorUserId = resolvedBySpecId.get(authorSpec.id)!;
+  const reviewerUserId = resolvedBySpecId.get(reviewerSpec.id)!;
+
   // Enforce separation of duties before seeding any procedure lifecycle transition
   assertCanReviewProcedure({
     actingUserId: reviewerUserId,
@@ -1227,6 +1298,27 @@ async function resolveDemoGovernanceUsers(
   });
 
   return { authorUserId, reviewerUserId, results };
+}
+
+async function resolveDemoOperationsUsers(
+  client: SeedPrismaClient,
+  organizationId: string,
+): Promise<{
+  operatorIds: Record<OperationsUserKey, string>;
+  results: SeedGovernanceUserResult[];
+}> {
+  const { resolvedBySpecId, results } = await resolveScopedDemoUsers(
+    client,
+    organizationId,
+    DEMO_OPERATIONS_USERS,
+  );
+
+  const operatorIds = {} as Record<OperationsUserKey, string>;
+  for (const spec of DEMO_OPERATIONS_USERS) {
+    operatorIds[spec.key] = resolvedBySpecId.get(spec.id)!;
+  }
+
+  return { operatorIds, results };
 }
 
 async function seedDemoProcedures(params: {
@@ -1527,7 +1619,9 @@ export async function seedDemoEnvironment(
 
   const updateExistingDemo = options.updateExistingDemo ?? false;
   const procedureRepository = options.procedureRepository ?? defaultProcedureRepository;
+  const sessionRepository = options.sessionRepository ?? defaultSessionRepository;
   const auditRepository = options.auditRepository ?? defaultAuditRepository;
+  const notificationService = options.notificationService;
 
   const organization = await resolveAndSyncDemoOrganization(client);
 
@@ -1667,9 +1761,26 @@ export async function seedDemoEnvironment(
     auditRepository,
   });
 
+  // Phase D3: Resolve non-privileged synthetic DEMO operations identities & seed teardown sessions
+  const operations = await resolveDemoOperationsUsers(client, organization.id);
+  const teardownSessions = await seedDemoTeardownSessions({
+    organizationId: organization.id,
+    operatorIds: operations.operatorIds,
+    procedureRepository,
+    sessionRepository,
+    auditRepository,
+    notificationService,
+  });
+
   const governanceUsersCreated = governance.results.filter((u) => u.action === 'CREATED').length;
   const governanceUsersUpdated = governance.results.filter((u) => u.action === 'UPDATED').length;
   const governanceUsersPreserved = governance.results.filter(
+    (u) => u.action === 'PRESERVED',
+  ).length;
+
+  const operationsUsersCreated = operations.results.filter((u) => u.action === 'CREATED').length;
+  const operationsUsersUpdated = operations.results.filter((u) => u.action === 'UPDATED').length;
+  const operationsUsersPreserved = operations.results.filter(
     (u) => u.action === 'PRESERVED',
   ).length;
 
@@ -1677,17 +1788,25 @@ export async function seedDemoEnvironment(
   const proceduresUpdated = procedures.filter((p) => p.action === 'UPDATED').length;
   const proceduresPreserved = procedures.filter((p) => p.action === 'PRESERVED').length;
 
+  const sessionsCreated = teardownSessions.filter((s) => s.action === 'CREATED').length;
+  const sessionsUpdated = teardownSessions.filter((s) => s.action === 'UPDATED').length;
+  const sessionsPreserved = teardownSessions.filter((s) => s.action === 'PRESERVED').length;
+
   const managedPackIds = batteryPacks.map((p) => p.id);
   const managedProcedureCodes = DEMO_PROCEDURES.map((p) => p.code);
+  const managedSessionCodes = DEMO_TEARDOWN_SESSIONS.map((s) => s.sessionCode);
 
   const [
     additionalDemoPacksPreserved,
     operationalPacksInDemoOrgPreserved,
     additionalDemoProceduresPreserved,
     operationalProceduresInDemoOrgPreserved,
+    additionalDemoSessionsPreserved,
+    operationalSessionsInDemoOrgPreserved,
     operationalOrganizationsUntouched,
     operationalPacksOutsideDemoOrgUntouched,
     operationalProceduresOutsideDemoOrgUntouched,
+    operationalSessionsOutsideDemoOrgUntouched,
   ] = await Promise.all([
     client.batteryPack.count({
       where: {
@@ -1715,6 +1834,19 @@ export async function seedDemoEnvironment(
         isDemo: false,
       },
     }),
+    client.teardownSession.count({
+      where: {
+        organizationId: organization.id,
+        isDemo: true,
+        sessionCode: { notIn: managedSessionCodes },
+      },
+    }),
+    client.teardownSession.count({
+      where: {
+        organizationId: organization.id,
+        isDemo: false,
+      },
+    }),
     client.organization.count({
       where: { isDemo: false },
     }),
@@ -1730,17 +1862,28 @@ export async function seedDemoEnvironment(
         isDemo: false,
       },
     }),
+    client.teardownSession.count({
+      where: {
+        organizationId: { not: organization.id },
+        isDemo: false,
+      },
+    }),
   ]);
 
   return {
     organization,
     governanceUsers: governance.results,
+    operationsUsers: operations.results,
     batteryPacks,
     procedures,
+    teardownSessions,
     summary: {
       governanceUsersCreated,
       governanceUsersUpdated,
       governanceUsersPreserved,
+      operationsUsersCreated,
+      operationsUsersUpdated,
+      operationsUsersPreserved,
       packsCreated,
       packsUpdated,
       packsPreserved,
@@ -1749,20 +1892,27 @@ export async function seedDemoEnvironment(
       proceduresUpdated,
       proceduresPreserved,
       totalManagedDemoProcedures: DEMO_PROCEDURES.length,
+      sessionsCreated,
+      sessionsUpdated,
+      sessionsPreserved,
+      totalManagedDemoSessions: DEMO_TEARDOWN_SESSIONS.length,
       additionalDemoPacksPreserved,
       operationalPacksInDemoOrgPreserved,
       additionalDemoProceduresPreserved,
       operationalProceduresInDemoOrgPreserved,
+      additionalDemoSessionsPreserved,
+      operationalSessionsInDemoOrgPreserved,
       operationalOrganizationsUntouched,
       operationalPacksOutsideDemoOrgUntouched,
       operationalProceduresOutsideDemoOrgUntouched,
+      operationalSessionsOutsideDemoOrgUntouched,
     },
   };
 }
 
 export function formatSeedReport(report: SeedReport): string {
   const lines: string[] = [];
-  lines.push('[seed] Demo Environment Seeding Report (Phases D1 + D2)');
+  lines.push('[seed] Demo Environment Seeding Report (Phases D1 + D2 + D3)');
   lines.push(
     `[seed] Organization: ${report.organization.action} — "${report.organization.name}" (slug: ${report.organization.slug}, id: ${report.organization.id}, isDemo: ${report.organization.isDemo})`,
   );
@@ -1772,6 +1922,13 @@ export function formatSeedReport(report: SeedReport): string {
 
   lines.push('[seed] Synthetic DEMO Governance Identities:');
   for (const user of report.governanceUsers) {
+    lines.push(
+      `[seed]   [${user.action}] ${user.id} | ${user.displayName} <${user.email}> (${user.role}) | ${user.details}`,
+    );
+  }
+
+  lines.push('[seed] Synthetic DEMO Operations Identities:');
+  for (const user of report.operationsUsers) {
     lines.push(
       `[seed]   [${user.action}] ${user.id} | ${user.displayName} <${user.email}> (${user.role}) | ${user.details}`,
     );
@@ -1791,9 +1948,16 @@ export function formatSeedReport(report: SeedReport): string {
     );
   }
 
+  lines.push('[seed] Teardown Sessions:');
+  for (const session of report.teardownSessions) {
+    lines.push(
+      `[seed]   [${session.action}] ${session.sessionCode} (${session.id}) | status=${session.status} | pinned=${session.procedureCode}@v${session.procedureVersionNumber} | operator=${session.assignedOperatorEmail} | obs=${session.observationCount} | events=${session.eventCount} | ${session.details}`,
+    );
+  }
+
   const s = report.summary;
   lines.push(
-    `[seed] Summary (Users): created=${s.governanceUsersCreated}, updated=${s.governanceUsersUpdated}, preserved=${s.governanceUsersPreserved}`,
+    `[seed] Summary (Users): governance(created=${s.governanceUsersCreated}, updated=${s.governanceUsersUpdated}, preserved=${s.governanceUsersPreserved}), operations(created=${s.operationsUsersCreated}, updated=${s.operationsUsersUpdated}, preserved=${s.operationsUsersPreserved})`,
   );
   lines.push(
     `[seed] Summary (Batteries): created=${s.packsCreated}, updated=${s.packsUpdated}, preserved=${s.packsPreserved} (managed=${s.totalManagedDemoPacks})`,
@@ -1802,7 +1966,10 @@ export function formatSeedReport(report: SeedReport): string {
     `[seed] Summary (Procedures): created=${s.proceduresCreated}, updated=${s.proceduresUpdated}, preserved=${s.proceduresPreserved} (managed=${s.totalManagedDemoProcedures})`,
   );
   lines.push(
-    `[seed] Safeguards: additionalDemoPacksPreserved=${s.additionalDemoPacksPreserved}, operationalPacksInDemoOrgPreserved=${s.operationalPacksInDemoOrgPreserved}, additionalDemoProceduresPreserved=${s.additionalDemoProceduresPreserved}, operationalProceduresInDemoOrgPreserved=${s.operationalProceduresInDemoOrgPreserved}, operationalOrganizationsUntouched=${s.operationalOrganizationsUntouched}, operationalPacksOutsideDemoOrgUntouched=${s.operationalPacksOutsideDemoOrgUntouched}, operationalProceduresOutsideDemoOrgUntouched=${s.operationalProceduresOutsideDemoOrgUntouched}`,
+    `[seed] Summary (Sessions): created=${s.sessionsCreated}, updated=${s.sessionsUpdated}, preserved=${s.sessionsPreserved} (managed=${s.totalManagedDemoSessions})`,
+  );
+  lines.push(
+    `[seed] Safeguards: additionalDemoPacksPreserved=${s.additionalDemoPacksPreserved}, operationalPacksInDemoOrgPreserved=${s.operationalPacksInDemoOrgPreserved}, additionalDemoProceduresPreserved=${s.additionalDemoProceduresPreserved}, operationalProceduresInDemoOrgPreserved=${s.operationalProceduresInDemoOrgPreserved}, additionalDemoSessionsPreserved=${s.additionalDemoSessionsPreserved}, operationalSessionsInDemoOrgPreserved=${s.operationalSessionsInDemoOrgPreserved}, operationalOrganizationsUntouched=${s.operationalOrganizationsUntouched}, operationalPacksOutsideDemoOrgUntouched=${s.operationalPacksOutsideDemoOrgUntouched}, operationalProceduresOutsideDemoOrgUntouched=${s.operationalProceduresOutsideDemoOrgUntouched}, operationalSessionsOutsideDemoOrgUntouched=${s.operationalSessionsOutsideDemoOrgUntouched}`,
   );
   return lines.join('\n');
 }
@@ -1814,7 +1981,9 @@ async function main() {
     const report = await seedDemoEnvironment(defaultPrisma as unknown as SeedPrismaClient, {
       updateExistingDemo,
       procedureRepository: defaultProcedureRepository,
+      sessionRepository: defaultSessionRepository,
       auditRepository: defaultAuditRepository,
+      notificationService: defaultNotificationService,
     });
     console.log(formatSeedReport(report));
   } finally {
