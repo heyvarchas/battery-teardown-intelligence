@@ -160,6 +160,18 @@ export async function cancelSession(id: string, reason: string): Promise<Teardow
   return teardownSessionDetailSchema.parse(data);
 }
 
+export async function reassignSessionOperator(
+  id: string,
+  operatorId: string,
+  notes?: string,
+): Promise<TeardownSessionDetail> {
+  const data = await requestJson<unknown>(`/api/sessions/${encodeURIComponent(id)}/reassign`, {
+    method: 'POST',
+    body: JSON.stringify({ operatorId, ...(notes ? { notes } : {}) }),
+  });
+  return teardownSessionDetailSchema.parse(data);
+}
+
 export async function recordSessionObservation(
   id: string,
   input: CreateSessionObservationInput,

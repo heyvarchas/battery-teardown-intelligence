@@ -1,11 +1,18 @@
-import { ROLE_LABELS } from '@battery-teardown/shared';
-import { useState } from 'react';
+import { ROLE_LABELS, type AnalyticsOverviewResponse } from '@battery-teardown/shared';
+import { useEffect, useState } from 'react';
 
+import { getAnalyticsOverview } from '../api/analytics';
+import { listBatteries } from '../api/batteries';
+import { listEvidence } from '../api/evidence';
+import { listIncidents } from '../api/incidents';
+import { listApprovedProcedures } from '../api/procedures';
+import { listSessions } from '../api/sessions';
+import { KpiCard } from '../components/analytics/AnalyticsCharts';
 import { BrandLogo } from '../components/BrandLogo';
 import { ArrowRightIcon, RouteIcon } from '../components/Icons';
 import { Mascot } from '../components/Mascot';
 import { useAuth } from '../context/useAuth';
-import { getRouteById, NAV_ROUTES, type RouteId } from '../navigation/routes';
+import { NAV_ROUTES, type RouteId } from '../navigation/routes';
 
 interface OverviewPageProps {
   onNavigate: (routeId: RouteId) => void;
@@ -14,16 +21,117 @@ interface OverviewPageProps {
 type OverviewTabId = 'operational' | 'modules' | 'status';
 
 const OVERVIEW_TABS: readonly { id: OverviewTabId; label: string }[] = [
-  { id: 'operational', label: 'Operational Data' },
+  { id: 'operational', label: 'Workspace Summary' },
   { id: 'modules', label: 'Workspace Modules' },
   { id: 'status', label: 'Workspace Status' },
 ];
 
+interface RoleScopedSnapshot {
+  batteryCount: number;
+  approvedProcedureCount: number;
+  sessionCount: number | null;
+  incidentCount: number | null;
+  evidenceCount: number;
+}
+
 export function OverviewPage({ onNavigate }: OverviewPageProps) {
   const [activeTab, setActiveTab] = useState<OverviewTabId>('operational');
-  const { user } = useAuth();
-  const overviewRoute = getRouteById('overview');
+  const { user, activeOrganization, isLoading: authLoading, can } = useAuth();
+
+  const canReadAnalytics = can('analytics:read');
+  const canReadSessions = can('sessions:manage') || can('sessions:execute');
+  const canReadIncidents = can('incidents:manage') || can('incidents:report');
+  const isDemoWorkspace = Boolean(activeOrganization?.isDemo);
+
+  const [analyticsOverview, setAnalyticsOverview] = useState<AnalyticsOverviewResponse | null>(
+    null,
+  );
+  const [roleSnapshot, setRoleSnapshot] = useState<RoleScopedSnapshot | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+
   const workspaceModules = NAV_ROUTES.filter((route) => route.id !== 'overview');
+
+  useEffect(() => {
+    if (authLoading || !user || !activeOrganization) {
+      setAnalyticsOverview(null);
+      setRoleSnapshot(null);
+      setSummaryLoading(false);
+      setSummaryError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setSummaryLoading(true);
+    setSummaryError(null);
+
+    if (canReadAnalytics) {
+      const scope = isDemoWorkspace ? 'DEMO' : 'OPERATIONAL';
+      void getAnalyticsOverview({ dataScope: scope }, controller.signal)
+        .then((res) => {
+          setAnalyticsOverview(res);
+          setRoleSnapshot(null);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setSummaryError('Unable to load live workspace summary metrics.');
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setSummaryLoading(false);
+          }
+        });
+    } else {
+      void Promise.all([
+        listBatteries('', controller.signal).catch(() => ({ items: [], total: 0 })),
+        listApprovedProcedures('', controller.signal).catch(() => ({ items: [], total: 0 })),
+        canReadSessions
+          ? listSessions({}, controller.signal)
+              .then((r) => r.total)
+              .catch(() => 0)
+          : Promise.resolve(null),
+        canReadIncidents
+          ? listIncidents({}, controller.signal)
+              .then((r) => r.total)
+              .catch(() => 0)
+          : Promise.resolve(null),
+        listEvidence({ storageStatus: 'ACTIVE', dataScope: 'ALL' }, controller.signal).catch(
+          () => ({ items: [], total: 0 }),
+        ),
+      ])
+        .then(([bats, procs, sesTotal, incTotal, evd]) => {
+          setAnalyticsOverview(null);
+          setRoleSnapshot({
+            batteryCount: bats.total,
+            approvedProcedureCount: procs.total,
+            sessionCount: sesTotal,
+            incidentCount: incTotal,
+            evidenceCount: evd.total,
+          });
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setSummaryError('Unable to load workspace counts.');
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setSummaryLoading(false);
+          }
+        });
+    }
+
+    return () => controller.abort();
+  }, [
+    authLoading,
+    user,
+    activeOrganization,
+    canReadAnalytics,
+    canReadSessions,
+    canReadIncidents,
+    isDemoWorkspace,
+  ]);
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let targetIndex: number | null = null;
@@ -49,48 +157,40 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
 
   return (
     <div className="overview-window-content">
-      {/* Window Intro + Right "Set Up" Checklist Card */}
+      {/* Window Intro + Right Workspace Card */}
       <section className="overview-top-grid">
         <div className="stack-4">
           <div className="overview-brand-row">
             <span className="overview-brand-badge">
               <BrandLogo size={16} />
             </span>
-            <span className="type-label">Overview · Workspace</span>
+            <span className="type-label">
+              Overview · {activeOrganization ? activeOrganization.organizationName : 'Workspace'}
+            </span>
+            {isDemoWorkspace ? <span className="demo-badge">DEMO</span> : null}
           </div>
 
           <h1 id="main-content" tabIndex={-1} className="type-heading">
-            Battery Teardown <mark className="highlight-yellow">Intelligence Platform</mark>
+            Battery Operations <mark className="highlight-yellow">Intelligence Platform</mark>
           </h1>
 
           <p className="type-lead">
-            Central workspace for structuring{' '}
-            <mark className="highlight-blue">battery teardown intelligence</mark>, engineering
-            procedures, disassembly records, and safety incident logs.
+            Central workspace for{' '}
+            <mark className="highlight-blue">battery operations intelligence</mark>, governed
+            documentation procedures, teardown session logs, evidence traceability, and incident
+            workflows.
           </p>
         </div>
 
-        <aside className="setup-card stack-4" aria-label="Workspace setup checklist">
+        <aside className="setup-card stack-4" aria-label="Workspace readiness summary">
           <div className="setup-card-header">
-            <h2 className="type-heading-sm">Workspace setup</h2>
-            <span className="badge-pill">Foundation</span>
+            <h2 className="type-heading-sm">Workspace readiness</h2>
+            <span className="badge-pill">
+              {isDemoWorkspace ? 'Synthetic DEMO' : user ? 'Active' : 'Sign in'}
+            </span>
           </div>
 
           <ul className="setup-checklist">
-            <li className="setup-check-item">
-              <span className="setup-checkbox setup-checkbox--done" aria-hidden="true">
-                ✓
-              </span>
-              <span>Platform shell ready</span>
-              <span className="setup-status-note">Done</span>
-            </li>
-            <li className="setup-check-item">
-              <span className="setup-checkbox setup-checkbox--done" aria-hidden="true">
-                ✓
-              </span>
-              <span>Battery catalogue API &amp; database</span>
-              <span className="setup-status-note">Ready</span>
-            </li>
             <li className="setup-check-item">
               <span
                 className={`setup-checkbox${user ? ' setup-checkbox--done' : ''}`}
@@ -99,7 +199,33 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                 {user ? '✓' : ''}
               </span>
               <span>Workspace authentication &amp; RBAC</span>
-              <span className="setup-status-note">{user ? 'Signed in' : 'Sign in'}</span>
+              <span className="setup-status-note">
+                {user ? user.roles.map((r) => ROLE_LABELS[r]).join(', ') : 'Signed out'}
+              </span>
+            </li>
+            <li className="setup-check-item">
+              <span
+                className={`setup-checkbox${activeOrganization ? ' setup-checkbox--done' : ''}`}
+                aria-hidden="true"
+              >
+                {activeOrganization ? '✓' : ''}
+              </span>
+              <span>Active tenant workspace</span>
+              <span className="setup-status-note">
+                {activeOrganization ? activeOrganization.organizationSlug : 'None'}
+              </span>
+            </li>
+            <li className="setup-check-item">
+              <span
+                className={`setup-checkbox${analyticsOverview || roleSnapshot ? ' setup-checkbox--done' : ''}`}
+                aria-hidden="true"
+              >
+                {analyticsOverview || roleSnapshot ? '✓' : ''}
+              </span>
+              <span>PostgreSQL data &amp; evidence APIs</span>
+              <span className="setup-status-note">
+                {user ? (summaryLoading ? 'Loading…' : 'Connected') : 'Sign in'}
+              </span>
             </li>
           </ul>
 
@@ -114,16 +240,29 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
             >
               <span>Battery Catalogue</span>
             </a>
-            <a
-              href="#/procedures"
-              className="btn-3d btn-3d--secondary"
-              onClick={(event) => {
-                event.preventDefault();
-                onNavigate('procedures');
-              }}
-            >
-              <span>Procedures</span>
-            </a>
+            {canReadAnalytics ? (
+              <a
+                href="#/analytics"
+                className="btn-3d btn-3d--secondary"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onNavigate('analytics');
+                }}
+              >
+                <span>Analytics</span>
+              </a>
+            ) : (
+              <a
+                href="#/procedures"
+                className="btn-3d btn-3d--secondary"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onNavigate('procedures');
+                }}
+              >
+                <span>Procedures</span>
+              </a>
+            )}
           </div>
         </aside>
       </section>
@@ -160,12 +299,130 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
         >
           <div className="purple-tabpanel-content">
             {activeTab === 'operational' ? (
-              <div className="stack-3">
-                <div>
-                  <span className="badge-pill">{overviewRoute.emptyStatusLabel}</span>
-                </div>
-                <h2 className="type-heading-md">{overviewRoute.emptyTitle}</h2>
-                <p className="type-body">{overviewRoute.emptyDescription}</p>
+              <div className="stack-4">
+                {authLoading || summaryLoading ? (
+                  <p className="type-small" role="status" aria-busy="true">
+                    Loading live workspace summary...
+                  </p>
+                ) : !user ? (
+                  <div className="stack-3">
+                    <div>
+                      <span className="badge-pill">Authentication required</span>
+                    </div>
+                    <h2 className="type-heading-md">Sign in to inspect workspace activity</h2>
+                    <p className="type-body">
+                      Authenticate in Settings to view organization-scoped battery specifications,
+                      governed procedures, teardown sessions, evidence files, and incidents.
+                    </p>
+                    <div>
+                      <a
+                        href="#/settings"
+                        className="btn-3d btn-3d--primary btn-3d--sm"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          onNavigate('settings');
+                        }}
+                      >
+                        Sign in / Switch workspace
+                      </a>
+                    </div>
+                  </div>
+                ) : summaryError ? (
+                  <div role="alert" className="catalogue-alert">
+                    {summaryError}
+                  </div>
+                ) : analyticsOverview ? (
+                  <div className="stack-4">
+                    <div className="catalogue-badge-row">
+                      {isDemoWorkspace ? <span className="demo-badge">DEMO</span> : null}
+                      <span className="badge-pill">
+                        {activeOrganization?.organizationName ?? 'Active workspace'}
+                      </span>
+                      <span className="badge-pill">
+                        Scope:{' '}
+                        {isDemoWorkspace ? 'Synthetic DEMO dataset' : 'Operational records only'}
+                      </span>
+                    </div>
+
+                    {isDemoWorkspace ? (
+                      <div className="demo-notice" role="note">
+                        <strong>Synthetic DEMO workspace:</strong> All VoltWorks figures below
+                        reflect synthetic demonstration records only and do not represent live
+                        facility performance.
+                      </div>
+                    ) : null}
+
+                    <div className="analytics-kpi-grid">
+                      <KpiCard
+                        label="Battery packs"
+                        value={analyticsOverview.batteries.totalBatteryPacks}
+                        subtext={`${analyticsOverview.batteries.manufacturerCount} manufacturers`}
+                      />
+                      <KpiCard
+                        label="Procedures"
+                        value={analyticsOverview.procedures.totalProcedures}
+                        subtext={`${analyticsOverview.procedures.approvedVersionsCount} approved · ${analyticsOverview.procedures.inReviewVersionsCount} in review`}
+                      />
+                      <KpiCard
+                        label="Teardown sessions"
+                        value={analyticsOverview.sessions.totalSessions}
+                        subtext={`${analyticsOverview.sessions.completedCount} completed · ${analyticsOverview.sessions.activeCount} active`}
+                      />
+                      <KpiCard
+                        label="Evidence records"
+                        value={analyticsOverview.evidence.totalEvidence}
+                        subtext={`${analyticsOverview.evidence.totalActiveAssociations} active links`}
+                      />
+                      <KpiCard
+                        label="Incidents"
+                        value={analyticsOverview.incidents.totalIncidents}
+                        subtext={`${analyticsOverview.incidents.openCount} open/active · ${analyticsOverview.incidents.highOrCriticalCount} high/critical`}
+                      />
+                    </div>
+                  </div>
+                ) : roleSnapshot ? (
+                  <div className="stack-4">
+                    <div className="catalogue-badge-row">
+                      {isDemoWorkspace ? <span className="demo-badge">DEMO</span> : null}
+                      <span className="badge-pill">
+                        {activeOrganization?.organizationName ?? 'Active workspace'}
+                      </span>
+                      <span className="badge-pill">Role-scoped summary</span>
+                    </div>
+
+                    <div className="analytics-kpi-grid">
+                      <KpiCard
+                        label="Battery packs"
+                        value={roleSnapshot.batteryCount}
+                        subtext="Catalogue entries in workspace"
+                      />
+                      <KpiCard
+                        label="Approved procedures"
+                        value={roleSnapshot.approvedProcedureCount}
+                        subtext="Integrity-verified active versions"
+                      />
+                      {roleSnapshot.sessionCount !== null ? (
+                        <KpiCard
+                          label="Assigned sessions"
+                          value={roleSnapshot.sessionCount}
+                          subtext="Visible to your role"
+                        />
+                      ) : null}
+                      {roleSnapshot.incidentCount !== null ? (
+                        <KpiCard
+                          label="Accessible incidents"
+                          value={roleSnapshot.incidentCount}
+                          subtext="Reported or assigned to you"
+                        />
+                      ) : null}
+                      <KpiCard
+                        label="Authorized evidence"
+                        value={roleSnapshot.evidenceCount}
+                        subtext="Active accessible files"
+                      />
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -203,12 +460,28 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                 <h2 className="type-heading-md">Workspace readiness</h2>
                 <dl className="detail-list">
                   <div className="detail-row">
-                    <dt className="detail-term">Environment</dt>
-                    <dd className="detail-value">Foundation</dd>
+                    <dt className="detail-term">Active organization</dt>
+                    <dd className="detail-value">
+                      {activeOrganization
+                        ? `${activeOrganization.organizationName} (${activeOrganization.organizationSlug})`
+                        : 'Not selected'}
+                    </dd>
                   </div>
                   <div className="detail-row">
-                    <dt className="detail-term">Data sources</dt>
-                    <dd className="detail-value">Not connected</dd>
+                    <dt className="detail-term">Workspace classification</dt>
+                    <dd className="detail-value">
+                      {activeOrganization
+                        ? activeOrganization.isDemo
+                          ? 'Synthetic DEMO workspace (non-operational)'
+                          : 'Operational workspace'
+                        : 'Unavailable while signed out'}
+                    </dd>
+                  </div>
+                  <div className="detail-row">
+                    <dt className="detail-term">API &amp; PostgreSQL</dt>
+                    <dd className="detail-value">
+                      {user ? 'Connected (organization-scoped)' : 'Sign in to connect'}
+                    </dd>
                   </div>
                   <div className="detail-row">
                     <dt className="detail-term">Authentication</dt>

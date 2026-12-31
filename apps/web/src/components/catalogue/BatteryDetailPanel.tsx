@@ -8,6 +8,7 @@ interface BatteryDetailPanelProps {
   canWrite: boolean;
   onEdit: () => void;
   onDelete: (id: string) => Promise<void>;
+  onOpenSessions?: () => void;
   onCloseMobile?: () => void;
 }
 
@@ -37,6 +38,7 @@ export function BatteryDetailPanel({
   canWrite,
   onEdit,
   onDelete,
+  onOpenSessions,
   onCloseMobile,
 }: BatteryDetailPanelProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -72,15 +74,26 @@ export function BatteryDetailPanel({
           <h2 className="type-heading-md">{battery.modelName}</h2>
         </div>
 
-        {onCloseMobile ? (
-          <button
-            type="button"
-            className="btn-3d btn-3d--secondary btn-3d--sm catalogue-mobile-only"
-            onClick={onCloseMobile}
-          >
-            Back to list
-          </button>
-        ) : null}
+        <div className="pill-actions">
+          {onOpenSessions ? (
+            <button
+              type="button"
+              className="btn-3d btn-3d--secondary btn-3d--sm"
+              onClick={onOpenSessions}
+            >
+              View sessions
+            </button>
+          ) : null}
+          {onCloseMobile ? (
+            <button
+              type="button"
+              className="btn-3d btn-3d--secondary btn-3d--sm catalogue-mobile-only"
+              onClick={onCloseMobile}
+            >
+              Back to list
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {battery.isDemo ? (

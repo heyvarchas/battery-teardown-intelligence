@@ -354,6 +354,7 @@ export function EvidencePage({ onNavigate }: EvidencePageProps) {
                   batteries={batteries}
                   sessions={sessions}
                   incidents={incidents}
+                  canManageAssociations={canUpload}
                   canArchive={canArchive}
                   onAddAssociation={async (targetType, targetId) => {
                     const updated = await addEvidenceAssociation(selectedDetail.id, {

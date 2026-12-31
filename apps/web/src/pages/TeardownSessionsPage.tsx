@@ -25,6 +25,7 @@ import {
   listAssignableOperators,
   listSessions,
   pauseSession,
+  reassignSessionOperator,
   recordSessionObservation,
   resumeSession,
   startSession,
@@ -333,6 +334,7 @@ export function TeardownSessionsPage({ onNavigate }: TeardownSessionsPageProps) 
                   key={`${selectedDetail.id}-${selectedDetail.updatedAt}`}
                   session={selectedDetail}
                   events={selectedEvents}
+                  operators={operators}
                   canManage={canManage}
                   canExecuteThisSession={canExecuteSelected}
                   canReportIncident={can('incidents:report')}
@@ -356,6 +358,14 @@ export function TeardownSessionsPage({ onNavigate }: TeardownSessionsPageProps) 
                     const updated = await cancelSession(selectedDetail.id, reason);
                     await refreshAfterMutation(updated);
                   }}
+                  onReassignOperator={async (operatorId, notes) => {
+                    const updated = await reassignSessionOperator(
+                      selectedDetail.id,
+                      operatorId,
+                      notes,
+                    );
+                    await refreshAfterMutation(updated);
+                  }}
                   onRecordObservation={async (input: CreateSessionObservationInput) => {
                     await recordSessionObservation(selectedDetail.id, input);
                     await loadSelectedSession(selectedDetail.id);
@@ -367,6 +377,7 @@ export function TeardownSessionsPage({ onNavigate }: TeardownSessionsPageProps) 
                     const created = await createIncidentFromObservation(input);
                     return created.incidentCode;
                   }}
+                  onOpenProcedures={() => onNavigate('procedures')}
                   onOpenIncidents={() => onNavigate('incidents')}
                 />
               ) : (

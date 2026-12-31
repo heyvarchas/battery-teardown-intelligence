@@ -25,11 +25,11 @@ export const NAV_ROUTES: readonly NavRoute[] = [
     index: '01',
     label: 'Overview',
     summary:
-      'Central workspace for structuring battery teardown intelligence, engineering procedures, disassembly records, and safety incident logs.',
-    emptyTitle: 'No operational records available',
+      'Central workspace for battery catalogue governance, controlled documentation procedures, teardown session tracking, evidence traceability, and incident workflows.',
+    emptyTitle: 'No workspace records available yet',
     emptyDescription:
-      'Teardown activity, catalogue summaries, and engineering records will appear here once data sources are connected and entries are recorded.',
-    emptyStatusLabel: 'No data connected',
+      'Sign in and select an active organization workspace to view live battery catalogue, procedure, session, evidence, and incident summaries.',
+    emptyStatusLabel: 'Workspace ready',
   },
   {
     id: 'battery-catalogue',
@@ -47,10 +47,10 @@ export const NAV_ROUTES: readonly NavRoute[] = [
     index: '03',
     label: 'Procedures',
     summary:
-      'Standardized disassembly protocols, isolation steps, and inspection checklists for repeatable teardowns.',
-    emptyTitle: 'No teardown procedures defined',
+      'Controlled documentation and governance procedures with immutable version history, independent review workflows, and SHA-256 integrity hashing.',
+    emptyTitle: 'No governance procedures defined',
     emptyDescription:
-      'Standard operating procedures and step-by-step safety protocols will appear here when authored or imported.',
+      'Controlled documentation templates and version-reviewed procedures will appear here once authored in this workspace.',
     emptyStatusLabel: 'No procedures',
   },
   {
@@ -58,10 +58,10 @@ export const NAV_ROUTES: readonly NavRoute[] = [
     index: '04',
     label: 'Teardown Sessions',
     summary:
-      'Chronological engineering logs capturing physical disassembly runs, measurements, and observations.',
+      'Chronological operational logs tracking teardown sessions, pinned approved procedure versions, operator assignments, and append-only observations.',
     emptyTitle: 'No teardown sessions recorded',
     emptyDescription:
-      'Active and completed teardown sessions will appear here once disassembly runs are initiated and logged.',
+      'Planned, active, and completed teardown sessions will appear here once scheduled in this workspace.',
     emptyStatusLabel: 'No sessions',
   },
   {
@@ -69,10 +69,10 @@ export const NAV_ROUTES: readonly NavRoute[] = [
     index: '05',
     label: 'Incidents',
     summary:
-      'Safety event log for thermal anomalies, mechanical hazards, and corrective actions identified during handling.',
+      'Structured incident management log for operational anomalies, process deviations, equipment issues, data integrity exceptions, and safety concerns.',
     emptyTitle: 'No incidents logged',
     emptyDescription:
-      'Reported safety observations and incident investigations will appear here when recorded.',
+      'Reported operational incidents, investigation notes, and immutable lifecycle histories will appear here when recorded.',
     emptyStatusLabel: 'No incidents',
   },
   {
@@ -112,11 +112,12 @@ export const NAV_ROUTES: readonly NavRoute[] = [
     id: 'settings',
     index: '09',
     label: 'Settings',
-    summary: 'Workspace preferences, unit conventions, and system configuration parameters.',
-    emptyTitle: 'No configurable workspace settings yet',
+    summary:
+      'Organization workspace management, member roles, invitations, account security, and audit history.',
+    emptyTitle: 'Workspace settings',
     emptyDescription:
-      'Platform configuration options will become available here as backend services and workspace preferences are introduced.',
-    emptyStatusLabel: 'Configuration pending',
+      'Sign in to manage organizations, invitations, role assignments, and organization-scoped audit logs.',
+    emptyStatusLabel: 'Settings ready',
   },
 ] as const;
 

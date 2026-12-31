@@ -159,7 +159,7 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
             >
               <BrandLogo size={16} />
               <span className="os-brand-name">
-                Battery Teardown
+                Battery Operations
                 <span className="sr-only"> Intelligence Platform</span>
               </span>
             </a>

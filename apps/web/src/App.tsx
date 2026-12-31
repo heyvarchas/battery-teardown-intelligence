@@ -47,7 +47,7 @@ function WorkspaceApp() {
   const orgKey = activeOrganization?.organizationId ?? 'no-org';
 
   useEffect(() => {
-    document.title = `${currentRoute.label} | Battery Teardown Intelligence Platform`;
+    document.title = `${currentRoute.label} | Battery Operations Intelligence Platform`;
   }, [currentRoute.label]);
 
   return (

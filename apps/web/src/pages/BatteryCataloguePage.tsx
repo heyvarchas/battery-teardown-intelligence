@@ -331,6 +331,11 @@ export function BatteryCataloguePage({ onNavigate }: BatteryCataloguePageProps) 
                   canWrite={canWrite}
                   onEdit={() => setActivePane('edit')}
                   onDelete={handleDelete}
+                  onOpenSessions={
+                    can('sessions:manage') || can('sessions:execute')
+                      ? () => onNavigate('teardown-sessions')
+                      : undefined
+                  }
                 />
               ) : (
                 <div className="catalogue-state-box stack-3">

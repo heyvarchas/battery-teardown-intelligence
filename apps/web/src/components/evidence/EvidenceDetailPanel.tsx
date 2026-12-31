@@ -18,6 +18,7 @@ interface EvidenceDetailPanelProps {
   batteries: BatteryPack[];
   sessions: TeardownSessionSummary[];
   incidents: IncidentSummary[];
+  canManageAssociations: boolean;
   canArchive: boolean;
   onAddAssociation: (targetType: EvidenceTargetType, targetId: string) => Promise<void>;
   onRemoveAssociation: (associationId: string, reason?: string) => Promise<void>;
@@ -50,6 +51,7 @@ export function EvidenceDetailPanel({
   batteries,
   sessions,
   incidents,
+  canManageAssociations,
   canArchive,
   onAddAssociation,
   onRemoveAssociation,
@@ -253,23 +255,25 @@ export function EvidenceDetailPanel({
                       Linked by {assoc.associatedBy.displayName} · {formatDate(assoc.associatedAt)}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-3d btn-3d--secondary btn-3d--sm"
-                    disabled={isBusy}
-                    onClick={() => {
-                      void runAction(() => onRemoveAssociation(assoc.id));
-                    }}
-                  >
-                    Remove link
-                  </button>
+                  {canManageAssociations ? (
+                    <button
+                      type="button"
+                      className="btn-3d btn-3d--secondary btn-3d--sm"
+                      disabled={isBusy}
+                      onClick={() => {
+                        void runAction(() => onRemoveAssociation(assoc.id));
+                      }}
+                    >
+                      Remove link
+                    </button>
+                  ) : null}
                 </div>
               </li>
             ))}
           </ul>
         )}
 
-        {evidence.storageStatus === 'ACTIVE' ? (
+        {canManageAssociations && evidence.storageStatus === 'ACTIVE' ? (
           <form className="proc-subcard stack-3" onSubmit={handleAssociateSubmit}>
             <strong className="type-label">Link to record</strong>
             <div className="form-grid">

@@ -5,6 +5,7 @@ import {
   isObservationEligibleForIncident,
   OBSERVATION_TYPE_LABELS,
   SESSION_OBSERVATION_TYPES,
+  type ActorSummary,
   type CreateIncidentFromObservationInput,
   type CreateSessionObservationInput,
   type IncidentClassification,
@@ -21,6 +22,7 @@ import { LinkedEvidenceSection } from '../evidence/LinkedEvidenceSection';
 interface SessionDetailPanelProps {
   session: TeardownSessionDetail;
   events: SessionEvent[];
+  operators: ActorSummary[];
   canManage: boolean;
   canExecuteThisSession: boolean;
   canReportIncident: boolean;
@@ -29,8 +31,10 @@ interface SessionDetailPanelProps {
   onResume: () => Promise<void>;
   onComplete: (summary?: string) => Promise<void>;
   onCancel: (reason: string) => Promise<void>;
+  onReassignOperator: (operatorId: string, notes?: string) => Promise<void>;
   onRecordObservation: (input: CreateSessionObservationInput) => Promise<void>;
   onCreateIncidentFromObservation: (input: CreateIncidentFromObservationInput) => Promise<string>;
+  onOpenProcedures: () => void;
   onOpenIncidents: () => void;
 }
 
@@ -59,6 +63,7 @@ function formatDate(iso: string | null): string {
 export function SessionDetailPanel({
   session,
   events,
+  operators,
   canManage,
   canExecuteThisSession,
   canReportIncident,
@@ -67,8 +72,10 @@ export function SessionDetailPanel({
   onResume,
   onComplete,
   onCancel,
+  onReassignOperator,
   onRecordObservation,
   onCreateIncidentFromObservation,
+  onOpenProcedures,
   onOpenIncidents,
 }: SessionDetailPanelProps) {
   const [actionError, setActionError] = useState<string | null>(null);
@@ -79,6 +86,9 @@ export function SessionDetailPanel({
 
   const [showCancelForm, setShowCancelForm] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+
+  const [selectedOperatorId, setSelectedOperatorId] = useState(session.assignedOperator.id);
+  const [reassignNotes, setReassignNotes] = useState('');
 
   const [obsType, setObsType] = useState<SessionObservationType>('GENERAL_OBSERVATION');
   const [obsDesc, setObsDesc] = useState('');
@@ -122,6 +132,22 @@ export function SessionDetailPanel({
       await onCancel(cancelReason.trim());
       setShowCancelForm(false);
       setCancelReason('');
+    });
+  };
+
+  const handleReassignSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedOperatorId) {
+      setActionError('Select an operator to assign.');
+      return;
+    }
+    if (selectedOperatorId === session.assignedOperator.id) {
+      setActionError('Select a different operator to reassign this session.');
+      return;
+    }
+    await runAction(async () => {
+      await onReassignOperator(selectedOperatorId, reassignNotes.trim() || undefined);
+      setReassignNotes('');
     });
   };
 
@@ -204,6 +230,22 @@ export function SessionDetailPanel({
             </strong>{' '}
             ({session.procedureVersion.procedureTitle})
           </p>
+        </div>
+        <div className="pill-actions">
+          <button
+            type="button"
+            className="btn-3d btn-3d--secondary btn-3d--sm"
+            onClick={onOpenProcedures}
+          >
+            View procedures
+          </button>
+          <button
+            type="button"
+            className="btn-3d btn-3d--secondary btn-3d--sm"
+            onClick={onOpenIncidents}
+          >
+            View incidents
+          </button>
         </div>
       </div>
 
@@ -427,6 +469,53 @@ export function SessionDetailPanel({
                   onClick={() => setShowCancelForm(false)}
                 >
                   Dismiss
+                </button>
+              </div>
+            </form>
+          ) : null}
+
+          {canManage && operators.length > 0 ? (
+            <form className="proc-subcard stack-3" onSubmit={handleReassignSubmit}>
+              <strong className="type-label">Reassign operator</strong>
+              <div className="form-grid">
+                <div className="form-field">
+                  <label htmlFor="session-reassign-operator" className="form-label">
+                    Assigned operator
+                  </label>
+                  <select
+                    id="session-reassign-operator"
+                    className="form-input"
+                    value={selectedOperatorId}
+                    onChange={(e) => setSelectedOperatorId(e.target.value)}
+                  >
+                    {operators.map((op) => (
+                      <option key={op.id} value={op.id}>
+                        {op.displayName} ({op.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-field">
+                  <label htmlFor="session-reassign-notes" className="form-label">
+                    Handover note (optional)
+                  </label>
+                  <input
+                    id="session-reassign-notes"
+                    type="text"
+                    className="form-input"
+                    value={reassignNotes}
+                    onChange={(e) => setReassignNotes(e.target.value)}
+                    placeholder="Reason for shift handover or reassignment"
+                  />
+                </div>
+              </div>
+              <div className="form-actions">
+                <button
+                  type="submit"
+                  className="btn-3d btn-3d--secondary btn-3d--sm"
+                  disabled={isBusy || selectedOperatorId === session.assignedOperator.id}
+                >
+                  Save reassignment
                 </button>
               </div>
             </form>
