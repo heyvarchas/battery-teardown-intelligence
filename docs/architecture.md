@@ -9,7 +9,7 @@ The repository is managed with **npm workspaces** and organized into four top-le
 | `apps/web`        | `@battery-teardown/web`    | React + TypeScript frontend bundled with Vite      |
 | `apps/api`        | `@battery-teardown/api`    | Node.js + TypeScript HTTP API built with Express   |
 | `packages/shared` | `@battery-teardown/shared` | Shared TypeScript types and Zod validation schemas |
-| `docs`            | --                          | Technical documentation and architectural notes    |
+| `docs`            | --                         | Technical documentation and architectural notes    |
 
 ## Shared Contract Layer
 

@@ -163,8 +163,8 @@ export function CreateIncidentForm({
             {sessions.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.isDemo ? '[DEMO] ' : ''}
-                {s.sessionCode} -- {s.batteryPack.manufacturer} {s.batteryPack.modelName} ({s.status}
-                )
+                {s.sessionCode} -- {s.batteryPack.manufacturer} {s.batteryPack.modelName} (
+                {s.status})
               </option>
             ))}
           </select>
