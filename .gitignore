@@ -59,6 +59,8 @@ lerna-debug.log*
 tmp/
 temp/
 storage/
+!apps/api/src/storage/
+!apps/api/src/storage/*.ts
 
 # IDE & editor files
 .vscode/*
