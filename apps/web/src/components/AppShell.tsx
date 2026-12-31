@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '../api/batteries';
 import { useAuth } from '../context/useAuth';
 import { getRouteById, type RouteId } from '../navigation/routes';
-import { BrandLogo } from './BrandLogo';
+import { BrandWordmark } from './BrandLogo';
 import { DesktopBackdrop } from './DesktopBackdrop';
 import { DesktopIcons } from './DesktopIcons';
 import { DesktopWindow, type WindowOffset } from './DesktopWindow';
@@ -157,11 +157,7 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
                 handleSelectRoute('overview');
               }}
             >
-              <BrandLogo size={16} />
-              <span className="os-brand-name">
-                Battery Operations
-                <span className="sr-only"> Intelligence Platform</span>
-              </span>
+              <BrandWordmark size="sm" includeDescriptorSrOnly />
             </a>
 
             <nav className="desktop-nav" aria-label="Primary">
@@ -306,7 +302,9 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
               <button
                 ref={accountButtonRef}
                 type="button"
-                className="btn-3d btn-3d--primary btn-3d--sm"
+                className={
+                  user ? 'btn-3d btn-3d--secondary btn-3d--sm' : 'btn-3d btn-3d--primary btn-3d--sm'
+                }
                 aria-label={user ? `Account: ${user.displayName}` : 'Sign in'}
                 aria-expanded={isAccountOpen}
                 aria-controls={ACCOUNT_PANEL_ID}
@@ -375,8 +373,8 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
                         <span className="badge-pill">Signed out</span>
                         <p className="type-heading-sm">Workspace access</p>
                         <p className="type-small">
-                          Sign in or register an account to access the Battery Catalogue and
-                          organization-scoped workflows.
+                          Sign in or register an account to access Tearbat workflows and the Battery
+                          Catalogue.
                         </p>
                       </div>
                       <a
@@ -429,8 +427,7 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
       >
         <div className="mobile-drawer-header">
           <div className="os-brand-link">
-            <BrandLogo size={18} />
-            <span className="os-brand-name">Battery Teardown</span>
+            <BrandWordmark size="md" />
           </div>
 
           <button
@@ -475,8 +472,8 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
           <DesktopWindow
             title={
               activeOrganization
-                ? `${activeOrganization.organizationName} — ${currentRoute.label}`
-                : `Battery Teardown — ${currentRoute.label}`
+                ? `Tearbat · ${activeOrganization.organizationName} — ${currentRoute.label}`
+                : `Tearbat — ${currentRoute.label}`
             }
             windowState={windowState}
             offset={windowOffset}

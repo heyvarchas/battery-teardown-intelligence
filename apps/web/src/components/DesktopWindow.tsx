@@ -108,6 +108,7 @@ export function DesktopWindow({
     >
       <div
         className="desktop-window-titlebar"
+        title="Drag to move · Double-click to reset position"
         onPointerDown={handleTitleBarPointerDown}
         onPointerMove={handleTitleBarPointerMove}
         onPointerUp={handleTitleBarPointerUp}
@@ -115,12 +116,16 @@ export function DesktopWindow({
         onDoubleClick={() => onOffsetChange({ x: 0, y: 0 })}
       >
         <div className="window-title-group">
-          <BrandLogo size={14} />
+          <span className="window-title-badge" aria-hidden="true">
+            <BrandLogo size={12} />
+          </span>
           <span className="window-title-text">{title}</span>
         </div>
 
-        <span className="window-drag-hint" aria-hidden="true">
-          Drag to move
+        <span className="window-title-grip" aria-hidden="true">
+          <span className="window-grip-line" />
+          <span className="window-grip-line" />
+          <span className="window-grip-line" />
         </span>
 
         <div className="window-controls">

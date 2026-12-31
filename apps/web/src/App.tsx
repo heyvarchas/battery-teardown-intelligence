@@ -47,8 +47,11 @@ function WorkspaceApp() {
   const orgKey = activeOrganization?.organizationId ?? 'no-org';
 
   useEffect(() => {
-    document.title = `${currentRoute.label} | Battery Operations Intelligence Platform`;
-  }, [currentRoute.label]);
+    document.title =
+      activeRoute === 'overview'
+        ? `${currentRoute.label} | Tearbat — Battery Operations Intelligence Platform`
+        : `${currentRoute.label} | Tearbat`;
+  }, [activeRoute, currentRoute.label]);
 
   return (
     <AppShell activeRoute={activeRoute} onNavigate={navigate}>

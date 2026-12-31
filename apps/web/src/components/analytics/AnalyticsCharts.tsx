@@ -13,10 +13,12 @@ interface KpiCardProps {
 
 export function KpiCard({ label, value, subtext }: KpiCardProps) {
   return (
-    <div className="analytics-kpi-card stack-1">
-      <span className="analytics-kpi-label">{label}</span>
-      <span className="analytics-kpi-value">{value}</span>
-      {subtext ? <span className="setup-status-note">{subtext}</span> : null}
+    <div className="analytics-kpi-card">
+      <div className="analytics-kpi-main">
+        <span className="analytics-kpi-label">{label}</span>
+        <span className="analytics-kpi-value">{value}</span>
+      </div>
+      {subtext ? <p className="analytics-kpi-subtext">{subtext}</p> : null}
     </div>
   );
 }

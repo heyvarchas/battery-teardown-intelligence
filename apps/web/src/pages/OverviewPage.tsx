@@ -8,7 +8,7 @@ import { listIncidents } from '../api/incidents';
 import { listApprovedProcedures } from '../api/procedures';
 import { listSessions } from '../api/sessions';
 import { KpiCard } from '../components/analytics/AnalyticsCharts';
-import { BrandLogo } from '../components/BrandLogo';
+import { BrandWordmark } from '../components/BrandLogo';
 import { ArrowRightIcon, RouteIcon } from '../components/Icons';
 import { Mascot } from '../components/Mascot';
 import { useAuth } from '../context/useAuth';
@@ -150,7 +150,9 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
       const target = OVERVIEW_TABS[targetIndex];
       if (target) {
         setActiveTab(target.id);
-        document.getElementById(`overview-tab-${target.id}`)?.focus();
+        const targetEl = document.getElementById(`overview-tab-${target.id}`);
+        targetEl?.focus();
+        targetEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
     }
   };
@@ -159,22 +161,27 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
     <div className="overview-window-content">
       {/* Window Intro + Right Workspace Card */}
       <section className="overview-top-grid">
-        <div className="stack-4">
+        <div className="overview-hero-copy stack-4">
           <div className="overview-brand-row">
-            <span className="overview-brand-badge">
-              <BrandLogo size={16} />
+            <BrandWordmark size="sm" />
+            <span className="overview-brand-sep" aria-hidden="true">
+              /
             </span>
-            <span className="type-label">
+            <span className="overview-workspace-context">
               Overview · {activeOrganization ? activeOrganization.organizationName : 'Workspace'}
             </span>
             {isDemoWorkspace ? <span className="demo-badge">DEMO</span> : null}
           </div>
 
-          <h1 id="main-content" tabIndex={-1} className="type-heading">
-            Battery Operations <mark className="highlight-yellow">Intelligence Platform</mark>
+          <h1 id="main-content" tabIndex={-1} className="overview-hero-title">
+            <span className="overview-hero-brand">Tearbat</span>
+            <span className="sr-only"> — </span>
+            <span className="overview-hero-descriptor">
+              Battery Operations <mark className="highlight-yellow">Intelligence Platform</mark>
+            </span>
           </h1>
 
-          <p className="type-lead">
+          <p className="type-lead overview-hero-lead">
             Central workspace for{' '}
             <mark className="highlight-blue">battery operations intelligence</mark>, governed
             documentation procedures, teardown session logs, evidence traceability, and incident
@@ -185,7 +192,7 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
         <aside className="setup-card stack-4" aria-label="Workspace readiness summary">
           <div className="setup-card-header">
             <h2 className="type-heading-sm">Workspace readiness</h2>
-            <span className="badge-pill">
+            <span className={isDemoWorkspace ? 'demo-badge' : 'badge-pill'}>
               {isDemoWorkspace ? 'Synthetic DEMO' : user ? 'Active' : 'Sign in'}
             </span>
           </div>
@@ -198,7 +205,7 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
               >
                 {user ? '✓' : ''}
               </span>
-              <span>Workspace authentication &amp; RBAC</span>
+              <span className="setup-check-label">Workspace authentication &amp; RBAC</span>
               <span className="setup-status-note">
                 {user ? user.roles.map((r) => ROLE_LABELS[r]).join(', ') : 'Signed out'}
               </span>
@@ -210,7 +217,7 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
               >
                 {activeOrganization ? '✓' : ''}
               </span>
-              <span>Active tenant workspace</span>
+              <span className="setup-check-label">Active tenant workspace</span>
               <span className="setup-status-note">
                 {activeOrganization ? activeOrganization.organizationSlug : 'None'}
               </span>
@@ -222,7 +229,7 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
               >
                 {analyticsOverview || roleSnapshot ? '✓' : ''}
               </span>
-              <span>PostgreSQL data &amp; evidence APIs</span>
+              <span className="setup-check-label">PostgreSQL data &amp; evidence APIs</span>
               <span className="setup-status-note">
                 {user ? (summaryLoading ? 'Loading…' : 'Connected') : 'Sign in'}
               </span>
@@ -267,28 +274,35 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
         </aside>
       </section>
 
-      {/* Vivid Purple Tabbed Panel with Peeking Cartoon Mascot */}
+      {/* Vivid Purple Tabbed Panel with Peeking Tearbat Mascot */}
       <section className="purple-tabs-section">
-        <div role="tablist" aria-label="Overview sections" className="purple-tablist">
-          {OVERVIEW_TABS.map((tab, index) => {
-            const isSelected = tab.id === activeTab;
-            return (
-              <button
-                key={tab.id}
-                id={`overview-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                className="purple-tab"
-                aria-selected={isSelected}
-                aria-controls={`overview-panel-${tab.id}`}
-                tabIndex={isSelected ? 0 : -1}
-                onClick={() => setActiveTab(tab.id)}
-                onKeyDown={(event) => handleTabKeyDown(event, index)}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="purple-tabs-header">
+          <div role="tablist" aria-label="Overview sections" className="purple-tablist">
+            {OVERVIEW_TABS.map((tab, index) => {
+              const isSelected = tab.id === activeTab;
+              return (
+                <button
+                  key={tab.id}
+                  id={`overview-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  className="purple-tab"
+                  aria-selected={isSelected}
+                  aria-controls={`overview-panel-${tab.id}`}
+                  tabIndex={isSelected ? 0 : -1}
+                  onClick={(event) => {
+                    setActiveTab(tab.id);
+                    event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                  }}
+                  onKeyDown={(event) => handleTabKeyDown(event, index)}
+                >
+                  <span className="purple-tab-label">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <Mascot className="mascot-peeker" />
         </div>
 
         <div
@@ -495,8 +509,6 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
               </div>
             ) : null}
           </div>
-
-          <Mascot className="mascot-peeker" />
         </div>
       </section>
     </div>

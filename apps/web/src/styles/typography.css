@@ -64,27 +64,27 @@
   color: var(--color-text-primary);
 }
 
-/* Highlighter-Pen Emphasis (Dotted Underline Instead of Bold) */
+/* Highlighter-Pen Emphasis (Occasional Soft Yellow & Blue Highlights) */
 .highlight-yellow,
 .highlight-blue {
   color: var(--color-text-primary);
-  padding-inline: 0.22em;
+  padding-inline: 0.24em;
   padding-block: 0.04em;
-  border-radius: 3px;
+  border-radius: 4px;
   text-decoration-line: underline;
   text-decoration-style: dotted;
   text-decoration-thickness: 2px;
-  text-underline-offset: 0.2em;
+  text-underline-offset: 0.22em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
 .highlight-yellow {
   background-color: var(--color-highlight-yellow);
-  text-decoration-color: #b45309;
+  text-decoration-color: var(--color-highlight-yellow-accent);
 }
 
 .highlight-blue {
   background-color: var(--color-highlight-blue);
-  text-decoration-color: #0369a1;
+  text-decoration-color: var(--color-highlight-blue-accent);
 }

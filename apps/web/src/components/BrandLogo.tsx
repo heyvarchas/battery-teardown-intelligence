@@ -4,9 +4,9 @@ interface BrandLogoProps {
 }
 
 /**
- * Original 3x3 chequered geometric brand mark for the Battery Teardown Intelligence Platform.
- * Built solely from solid squares and quarter circles meeting at single corner points,
- * quietly suggesting the initial "B" without gradients, thin strokes, or literal iconography.
+ * Geometric 3x3 chequered brand mark adapted for Tearbat
+ * (Battery Operations Intelligence Platform).
+ * Built from solid squares and quarter circles meeting cleanly at corner points.
  */
 export function BrandLogo({ className, size = 20 }: BrandLogoProps) {
   return (
@@ -28,5 +28,33 @@ export function BrandLogo({ className, size = 20 }: BrandLogoProps) {
       <rect x="0" y="16" width="8" height="8" fill="currentColor" />
       <path d="M16 16 L24 16 A8 8 0 0 1 16 24 Z" fill="currentColor" />
     </svg>
+  );
+}
+
+interface BrandWordmarkProps {
+  size?: 'sm' | 'md';
+  includeDescriptorSrOnly?: boolean;
+}
+
+/**
+ * Consistent Tearbat lockup pairing the adapted geometric mark with the wordmark.
+ */
+export function BrandWordmark({
+  size = 'sm',
+  includeDescriptorSrOnly = false,
+}: BrandWordmarkProps) {
+  const iconSize = size === 'md' ? 16 : 14;
+  return (
+    <span className={`brand-wordmark brand-wordmark--${size}`}>
+      <span className="brand-wordmark-tile" aria-hidden="true">
+        <BrandLogo size={iconSize} />
+      </span>
+      <span className="brand-wordmark-text">
+        Tearbat
+        {includeDescriptorSrOnly ? (
+          <span className="sr-only"> — Battery Operations Intelligence Platform</span>
+        ) : null}
+      </span>
+    </span>
   );
 }

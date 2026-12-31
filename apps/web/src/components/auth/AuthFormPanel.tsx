@@ -132,7 +132,7 @@ export function AuthFormPanel({ onAuthenticated }: AuthFormPanelProps) {
         <form className="stack-4" onSubmit={handleSubmit} noValidate>
           <div className="stack-2">
             <h2 className="type-heading-md">
-              {mode === 'login' ? 'Sign in to workspace' : 'Register a new account'}
+              {mode === 'login' ? 'Sign in to Tearbat' : 'Create a Tearbat account'}
             </h2>
             <p className="type-small">
               {mode === 'login'

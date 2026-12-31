@@ -1,8 +1,8 @@
 <!--
-  Battery Teardown Intelligence Platform — Original Geometric Brand Mark
+  Tearbat (Battery Operations Intelligence Platform) — Geometric Brand Mark
   Construction: 3x3 chequered grid (8x8 unit cells), solid full squares + quarter circles
-  meeting exclusively at single corner points, suggesting the initial "B".
-  Palette: #111827 (charcoal ink on khaki/cream desktop; uses currentColor in UI)
+  meeting exclusively at single corner points.
+  Palette: #111827 (charcoal ink on #EEEFE9 / #FDFDF8 desktop; uses currentColor in UI)
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
   <rect x="0" y="0" width="8" height="8" fill="#111827" />

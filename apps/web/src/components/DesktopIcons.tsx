@@ -34,18 +34,18 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="26"
             height="19"
             rx="3"
-            fill="#FDFDF8"
-            stroke="#111827"
+            fill="var(--color-window-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
           />
           <rect
             x="3"
             y="4"
             width="26"
-            height="5"
+            height="5.5"
             rx="2"
-            fill="#D3DAC6"
-            stroke="#111827"
+            fill="var(--color-titlebar-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
           />
           <rect
@@ -54,8 +54,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="8"
             height="6"
             rx="1"
-            fill="#EB9D2A"
-            stroke="#111827"
+            fill="var(--color-titlebar-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.4"
           />
           <rect
@@ -64,13 +64,13 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="7"
             height="6"
             rx="1"
-            fill="#BAE6FD"
-            stroke="#111827"
+            fill="var(--color-desktop-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.4"
           />
           <path
             d="M12 23V27M20 23V27M9 27H23"
-            stroke="#111827"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
             strokeLinecap="round"
           />
@@ -93,8 +93,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="23"
             height="16"
             rx="3"
-            fill="#FDFDF8"
-            stroke="#111827"
+            fill="var(--color-window-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
           />
           <rect
@@ -103,8 +103,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="3"
             height="7"
             rx="1"
-            fill="#D3DAC6"
-            stroke="#111827"
+            fill="var(--color-titlebar-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
           />
           <rect
@@ -113,8 +113,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="4.5"
             height="9"
             rx="1"
-            fill="#EB9D2A"
-            stroke="#111827"
+            fill="var(--color-titlebar-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.4"
           />
           <rect
@@ -123,8 +123,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="4.5"
             height="9"
             rx="1"
-            fill="#FEF08A"
-            stroke="#111827"
+            fill="var(--color-border-olive)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.4"
           />
           <rect
@@ -133,8 +133,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="3.5"
             height="9"
             rx="1"
-            fill="#D3DAC6"
-            stroke="#111827"
+            fill="var(--color-desktop-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.4"
           />
         </svg>
@@ -156,8 +156,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="20"
             height="23"
             rx="3"
-            fill="#FDFDF8"
-            stroke="#111827"
+            fill="var(--color-window-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
           />
           <rect
@@ -166,8 +166,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="10"
             height="4.5"
             rx="1.5"
-            fill="#D3DAC6"
-            stroke="#111827"
+            fill="var(--color-titlebar-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.6"
           />
           <line
@@ -175,7 +175,7 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             y1="13"
             x2="22"
             y2="13"
-            stroke="#111827"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
             strokeLinecap="round"
           />
@@ -184,7 +184,7 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             y1="18"
             x2="22"
             y2="18"
-            stroke="#111827"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
             strokeLinecap="round"
           />
@@ -193,8 +193,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             y1="23"
             x2="17"
             y2="23"
-            stroke="#B62AD9"
-            strokeWidth="2"
+            stroke="var(--color-text-secondary)"
+            strokeWidth="1.75"
             strokeLinecap="round"
           />
         </svg>
@@ -212,8 +212,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
         >
           <path
             d="M4 9C4 7.34315 5.34315 6 7 6H12.5L15 9H25C26.6569 9 28 10.3431 28 12V24C28 25.6569 26.6569 27 25 27H7C5.34315 27 4 25.6569 4 24V9Z"
-            fill="#EB9D2A"
-            stroke="#111827"
+            fill="var(--color-titlebar-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
           />
           <rect
@@ -222,8 +222,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="18"
             height="11"
             rx="1.5"
-            fill="#FDFDF8"
-            stroke="#111827"
+            fill="var(--color-window-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.5"
           />
           <line
@@ -231,7 +231,7 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             y1="17"
             x2="21"
             y2="17"
-            stroke="#111827"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.5"
             strokeLinecap="round"
           />
@@ -240,7 +240,7 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             y1="20.5"
             x2="17"
             y2="20.5"
-            stroke="#65675E"
+            stroke="var(--color-text-secondary)"
             strokeWidth="1.5"
             strokeLinecap="round"
           />
@@ -259,8 +259,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
         >
           <path
             d="M16 4L29 26H3L16 4Z"
-            fill="#FEF08A"
-            stroke="#111827"
+            fill="var(--color-highlight-yellow)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
             strokeLinejoin="round"
           />
@@ -269,11 +269,11 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             y1="12"
             x2="16"
             y2="19"
-            stroke="#111827"
+            stroke="var(--color-text-primary)"
             strokeWidth="2.2"
             strokeLinecap="round"
           />
-          <circle cx="16" cy="22.5" r="1.4" fill="#111827" />
+          <circle cx="16" cy="22.5" r="1.4" fill="var(--color-text-primary)" />
         </svg>
       );
     case 'analytics':
@@ -293,8 +293,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="24"
             height="22"
             rx="3.5"
-            fill="#FDFDF8"
-            stroke="#111827"
+            fill="var(--color-window-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
           />
           <rect
@@ -303,8 +303,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="4"
             height="7"
             rx="1"
-            fill="#BAE6FD"
-            stroke="#111827"
+            fill="var(--color-desktop-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.4"
           />
           <rect
@@ -313,8 +313,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="4"
             height="11"
             rx="1"
-            fill="#EB9D2A"
-            stroke="#111827"
+            fill="var(--color-titlebar-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.4"
           />
           <rect
@@ -323,8 +323,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="4"
             height="14.5"
             rx="1"
-            fill="#B62AD9"
-            stroke="#111827"
+            fill="var(--color-border-olive)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.4"
           />
         </svg>
@@ -346,15 +346,22 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="24"
             height="20"
             rx="3"
-            fill="#FDFDF8"
-            stroke="#111827"
+            fill="var(--color-window-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
           />
-          <circle cx="11" cy="12" r="2.5" fill="#FEF08A" stroke="#111827" strokeWidth="1.4" />
+          <circle
+            cx="11"
+            cy="12"
+            r="2.5"
+            fill="var(--color-highlight-yellow)"
+            stroke="var(--color-text-primary)"
+            strokeWidth="1.4"
+          />
           <path
             d="M6.5 23L13 16.5L17.5 20.5L21 17L25.5 23H6.5Z"
-            fill="#D3DAC6"
-            stroke="#111827"
+            fill="var(--color-titlebar-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.5"
             strokeLinejoin="round"
           />
@@ -373,18 +380,25 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
         >
           <path
             d="M16 5C11.58 5 8 8.58 8 13V18.5L5.5 22.5H26.5L24 18.5V13C24 8.58 20.42 5 16 5Z"
-            fill="#FEF08A"
-            stroke="#111827"
+            fill="var(--color-titlebar-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
             strokeLinejoin="round"
           />
           <path
             d="M13 22.5C13 24.43 14.34 26 16 26C17.66 26 19 24.43 19 22.5"
-            stroke="#111827"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
             strokeLinecap="round"
           />
-          <circle cx="24" cy="9" r="3.25" fill="#B62AD9" stroke="#111827" strokeWidth="1.4" />
+          <circle
+            cx="24"
+            cy="9"
+            r="3"
+            fill="var(--color-window-bg)"
+            stroke="var(--color-text-primary)"
+            strokeWidth="1.5"
+          />
         </svg>
       );
     case 'settings':
@@ -404,8 +418,8 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             width="24"
             height="22"
             rx="4"
-            fill="#FDFDF8"
-            stroke="#111827"
+            fill="var(--color-window-bg)"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
           />
           <line
@@ -413,21 +427,35 @@ function DesktopPictogram({ routeId }: { routeId: RouteId }) {
             y1="12"
             x2="23"
             y2="12"
-            stroke="#111827"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
             strokeLinecap="round"
           />
-          <circle cx="13" cy="12" r="2.75" fill="#B62AD9" stroke="#111827" strokeWidth="1.5" />
+          <circle
+            cx="13"
+            cy="12"
+            r="2.75"
+            fill="var(--color-titlebar-bg)"
+            stroke="var(--color-text-primary)"
+            strokeWidth="1.5"
+          />
           <line
             x1="9"
             y1="20"
             x2="23"
             y2="20"
-            stroke="#111827"
+            stroke="var(--color-text-primary)"
             strokeWidth="1.75"
             strokeLinecap="round"
           />
-          <circle cx="19" cy="20" r="2.75" fill="#EB9D2A" stroke="#111827" strokeWidth="1.5" />
+          <circle
+            cx="19"
+            cy="20"
+            r="2.75"
+            fill="var(--color-border-olive)"
+            stroke="var(--color-text-primary)"
+            strokeWidth="1.5"
+          />
         </svg>
       );
   }
