@@ -305,7 +305,7 @@ export function TeardownSessionsPage({ onNavigate }: TeardownSessionsPageProps) 
                             </div>
                           </div>
                           <span className="catalogue-item-model">
-                            {item.batteryPack.manufacturer} — {item.batteryPack.modelName}
+                            {item.batteryPack.manufacturer} -- {item.batteryPack.modelName}
                           </span>
                           <span className="catalogue-item-meta">
                             {item.procedureVersion.procedureCode} v

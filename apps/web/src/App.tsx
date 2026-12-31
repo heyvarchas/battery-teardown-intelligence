@@ -49,7 +49,7 @@ function WorkspaceApp() {
   useEffect(() => {
     document.title =
       activeRoute === 'overview'
-        ? `${currentRoute.label} | Tearbat — Battery Operations Intelligence Platform`
+        ? `${currentRoute.label} | Tearbat -- Battery Operations Intelligence Platform`
         : `${currentRoute.label} | Tearbat`;
   }, [activeRoute, currentRoute.label]);
 

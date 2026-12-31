@@ -595,7 +595,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3, D4 & D5)', () => {
       organizations: [
         {
           id: DEFAULT_DEMO_ORGANIZATION_ID,
-          name: 'DEMO — Default Workspace',
+          name: 'DEMO -- Default Workspace',
           slug: LEGACY_DEMO_ORGANIZATION_SLUG,
           description: 'Initial synthetic demonstration workspace.',
           status: 'ACTIVE',
@@ -741,16 +741,16 @@ describe('Demo Environment Seed (Phases D1, D2, D3, D4 & D5)', () => {
       const firstEvd = [...harness.evidenceRepository.records.values()].find(
         (e) => e.evidenceCode === 'EVD-VW-001',
       )!;
-      firstEvd.description = 'DEMO — Manually edited description by presenter.';
+      firstEvd.description = 'DEMO -- Manually edited description by presenter.';
       const firstInc = [...harness.incidentRepository.incidents.values()].find(
         (i) => i.incidentCode === 'INC-VW-009',
       )!;
-      firstInc.title = 'DEMO — Manually edited incident title by presenter.';
+      firstInc.title = 'DEMO -- Manually edited incident title by presenter.';
 
       const auditCountAfterRun1 = harness.auditRepository.entries.length;
       const notifCountAfterRun1 = harness.notificationRepository.notifications.size;
 
-      // Run 2: completely idempotent — zero creates, zero updates, zero duplicate records, links, or notifications
+      // Run 2: completely idempotent -- zero creates, zero updates, zero duplicate records, links, or notifications
       const run2 = await seedDemoEnvironment(harness.client, {
         procedureRepository: harness.procedureRepository,
         sessionRepository: harness.sessionRepository,
@@ -774,8 +774,8 @@ describe('Demo Environment Seed (Phases D1, D2, D3, D4 & D5)', () => {
       assert.equal(run2.summary.incidentsPreserved, 9);
       assert.equal(run2.summary.incidentEvidenceLinksAdded, 0);
       assert.equal(run2.summary.incidentEvidenceLinksPreserved, 16);
-      assert.equal(firstEvd.description, 'DEMO — Manually edited description by presenter.');
-      assert.equal(firstInc.title, 'DEMO — Manually edited incident title by presenter.');
+      assert.equal(firstEvd.description, 'DEMO -- Manually edited description by presenter.');
+      assert.equal(firstInc.title, 'DEMO -- Manually edited incident title by presenter.');
       assert.deepEqual(harness.batteryPacks.get(operationalPack.id), operationalPack);
       assert.equal(harness.auditRepository.entries.length, auditCountAfterRun1);
       assert.equal(harness.notificationRepository.notifications.size, notifCountAfterRun1);
@@ -1348,7 +1348,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3, D4 & D5)', () => {
     const editedPack: BatteryPackSeedRecord = {
       ...DEMO_BATTERY_PACKS[0]!,
       organizationId: DEFAULT_DEMO_ORGANIZATION_ID,
-      sourceReference: 'DEMO — Manually edited by presenter before demo.',
+      sourceReference: 'DEMO -- Manually edited by presenter before demo.',
     };
 
     const harness = await createMockSeedHarness({
@@ -1391,7 +1391,7 @@ describe('Demo Environment Seed (Phases D1, D2, D3, D4 & D5)', () => {
       assert.equal(preserveRun.batteryPacks[0]!.action, 'PRESERVED');
       assert.equal(
         harness.batteryPacks.get(editedPack.id)!.sourceReference,
-        'DEMO — Manually edited by presenter before demo.',
+        'DEMO -- Manually edited by presenter before demo.',
       );
 
       const syncRun = await seedDemoEnvironment(harness.client, {

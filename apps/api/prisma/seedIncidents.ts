@@ -50,7 +50,7 @@ export const DEMO_SAFETY_USERS: readonly DemoSafetyUserSpec[] = [
     key: 'SAFETY_OFFICER',
     id: '22222222-2222-4222-8222-222222222207',
     email: 'demo.safety@voltworks-demo.example',
-    displayName: 'DEMO Safety Officer — VoltWorks Governance',
+    displayName: 'DEMO Safety Officer -- VoltWorks Governance',
     role: 'SAFETY_OFFICER',
   },
 ];
@@ -163,10 +163,10 @@ export interface DemoIncidentSpec {
  * injuries, or safety conclusions are fabricated.
  */
 export const DEMO_INCIDENTS: readonly DemoIncidentSpec[] = [
-  // 1. INC-VW-001 — ANOMALY | LOW | CLOSED (from SES-VW-002 obs#0)
+  // 1. INC-VW-001 -- ANOMALY | LOW | CLOSED (from SES-VW-002 obs#0)
   {
     incidentCode: 'INC-VW-001',
-    title: 'DEMO — Smudged exterior traceability barcode on Deccan Pack batch dossier',
+    title: 'DEMO -- Smudged exterior traceability barcode on Deccan Pack batch dossier',
     description:
       'DEMO incident record: Synthetic dossier unit VW-2W-014 arrived with a partially smudged exterior barcode tag (DEMO-VW-LBL-014) during SES-VW-002 visual inspection documentation. Serial string required manual dispatch-sheet cross-check and replacement tag issuance.',
     classification: 'ANOMALY',
@@ -235,10 +235,10 @@ export const DEMO_INCIDENTS: readonly DemoIncidentSpec[] = [
     ],
   },
 
-  // 2. INC-VW-002 — PROCESS_DEVIATION | MEDIUM | RESOLVED (from SES-VW-003 obs#0)
+  // 2. INC-VW-002 -- PROCESS_DEVIATION | MEDIUM | RESOLVED (from SES-VW-003 obs#0)
   {
     incidentCode: 'INC-VW-002',
-    title: 'DEMO — Missing originating hub dispatch code on intake transfer slip',
+    title: 'DEMO -- Missing originating hub dispatch code on intake transfer slip',
     description:
       'DEMO incident record: Section 2 originating hub dispatch code was omitted on incoming synthetic transfer slip VW-CON-2026-109 during SES-VW-003 intake documentation for Northstar Pack-B, departing from PROC-VW-001 v2 completeness requirements.',
     classification: 'PROCESS_DEVIATION',
@@ -293,10 +293,10 @@ export const DEMO_INCIDENTS: readonly DemoIncidentSpec[] = [
     ],
   },
 
-  // 3. INC-VW-003 — EQUIPMENT_FAILURE | MEDIUM | RESOLVED (from SES-VW-005 obs#0)
+  // 3. INC-VW-003 -- EQUIPMENT_FAILURE | MEDIUM | RESOLVED (from SES-VW-005 obs#0)
   {
     incidentCode: 'INC-VW-003',
-    title: 'DEMO — Bay Beta handheld barcode scanner Bluetooth sync failure',
+    title: 'DEMO -- Bay Beta handheld barcode scanner Bluetooth sync failure',
     description:
       'DEMO incident record: Documentation workstation barcode scanner at Bay Beta repeatedly lost Bluetooth pairing with the intake tablet during SES-VW-005 (ticket DEMO-IT-BAYB-019), forcing manual verification of Cargo-3W dossier fields.',
     classification: 'EQUIPMENT_FAILURE',
@@ -360,10 +360,10 @@ export const DEMO_INCIDENTS: readonly DemoIncidentSpec[] = [
     ],
   },
 
-  // 4. INC-VW-004 — DATA_INTEGRITY | HIGH | ACKNOWLEDGED (from SES-VW-008 obs#0)
+  // 4. INC-VW-004 -- DATA_INTEGRITY | HIGH | ACKNOWLEDGED (from SES-VW-008 obs#0)
   {
     incidentCode: 'INC-VW-004',
-    title: 'DEMO — Incomplete supplier technical specification fields on Solaris Pack-C packet',
+    title: 'DEMO -- Incomplete supplier technical specification fields on Solaris Pack-C packet',
     description:
       'DEMO incident record: Supplier intake packet DEMO-VW-PARTIAL-103 for Solaris Industrial Pack-C omitted chemistry, pack configuration, nominal voltage, capacity, and energy fields during SES-VW-008. Fields were preserved as Unspecified per governance policy.',
     classification: 'DATA_INTEGRITY',
@@ -406,11 +406,11 @@ export const DEMO_INCIDENTS: readonly DemoIncidentSpec[] = [
     ],
   },
 
-  // 5. INC-VW-005 — SAFETY_CONCERN | CRITICAL | UNDER_INVESTIGATION (JUSTIFIED DUPLICATE OVERRIDE on SES-VW-008 obs#0 + REASSIGNMENT!)
+  // 5. INC-VW-005 -- SAFETY_CONCERN | CRITICAL | UNDER_INVESTIGATION (JUSTIFIED DUPLICATE OVERRIDE on SES-VW-008 obs#0 + REASSIGNMENT!)
   {
     incidentCode: 'INC-VW-005',
     title:
-      'DEMO — Administrative quarantine hold required for unspecified-chemistry intake dossier',
+      'DEMO -- Administrative quarantine hold required for unspecified-chemistry intake dossier',
     description:
       'DEMO incident record: Escalated governance safety-hold review for partial-specification intake packet DEMO-VW-PARTIAL-103 (Solaris Pack-C). Under VoltWorks DEMO administrative policy, no downstream session may resume without verified chemistry documentation or written Safety Officer governance waiver.',
     classification: 'SAFETY_CONCERN',
@@ -472,10 +472,10 @@ export const DEMO_INCIDENTS: readonly DemoIncidentSpec[] = [
     ],
   },
 
-  // 6. INC-VW-006 — ANOMALY | MEDIUM | UNDER_INVESTIGATION (from SES-VW-007 obs#0 — demonstrates RESOLVED -> REOPENED -> UNDER_INVESTIGATION!)
+  // 6. INC-VW-006 -- ANOMALY | MEDIUM | UNDER_INVESTIGATION (from SES-VW-007 obs#0 -- demonstrates RESOLVED -> REOPENED -> UNDER_INVESTIGATION!)
   {
     incidentCode: 'INC-VW-006',
-    title: 'DEMO — Legacy 8-digit asset tag format mismatch on Solaris GridRack-ESS paperwork',
+    title: 'DEMO -- Legacy 8-digit asset tag format mismatch on Solaris GridRack-ESS paperwork',
     description:
       'DEMO incident record: Stationary ESS module dossier VW-INS-2026-074 carried a legacy 8-digit asset tag reference (DEMO-VW-TAG-074) instead of VoltWorks 10-digit synthetic traceability code format during SES-VW-007.',
     classification: 'ANOMALY',
@@ -553,10 +553,10 @@ export const DEMO_INCIDENTS: readonly DemoIncidentSpec[] = [
     ],
   },
 
-  // 7. INC-VW-007 — SAFETY_CONCERN | HIGH | CLOSED (from SES-VW-004 obs#0 — SAFETY_OFFICER resolves & closes!)
+  // 7. INC-VW-007 -- SAFETY_CONCERN | HIGH | CLOSED (from SES-VW-004 obs#0 -- SAFETY_OFFICER resolves & closes!)
   {
     incidentCode: 'INC-VW-007',
-    title: 'DEMO — Model revision suffix mismatch on high-voltage Touring-HV manifest',
+    title: 'DEMO -- Model revision suffix mismatch on high-voltage Touring-HV manifest',
     description:
       'DEMO incident record: Supplier synthetic manifest listed model suffix -400A while VoltWorks dossier VW-INS-2026-042 listed -400V during SES-VW-004. Escalated as a documentation governance SAFETY_CONCERN to prevent pairing an incorrect documentation template with a high-voltage pack record.',
     classification: 'SAFETY_CONCERN',
@@ -629,10 +629,10 @@ export const DEMO_INCIDENTS: readonly DemoIncidentSpec[] = [
     ],
   },
 
-  // 8. INC-VW-008 — PROCESS_DEVIATION | MEDIUM | ACKNOWLEDGED (from SES-VW-009 obs#1)
+  // 8. INC-VW-008 -- PROCESS_DEVIATION | MEDIUM | ACKNOWLEDGED (from SES-VW-009 obs#1)
   {
     incidentCode: 'INC-VW-008',
-    title: 'DEMO — Missing shift-handover timestamp initials on paused Bay Gamma checklist',
+    title: 'DEMO -- Missing shift-handover timestamp initials on paused Bay Gamma checklist',
     description:
       'DEMO incident record: During shift handover reassignment of paused session SES-VW-009 from Bay Gamma to Bay Beta, incoming operator noted the previous shift paper checklist was filed without timestamp initials.',
     classification: 'PROCESS_DEVIATION',
@@ -674,10 +674,10 @@ export const DEMO_INCIDENTS: readonly DemoIncidentSpec[] = [
     ],
   },
 
-  // 9. INC-VW-009 — OTHER | LOW | OPEN (manual report linked to SES-VW-006 + Pack 1107, no observation!)
+  // 9. INC-VW-009 -- OTHER | LOW | OPEN (manual report linked to SES-VW-006 + Pack 1107, no observation!)
   {
     incidentCode: 'INC-VW-009',
-    title: 'DEMO — Receiving gate docket sequence numbering gap for TransitBus-HV batch',
+    title: 'DEMO -- Receiving gate docket sequence numbering gap for TransitBus-HV batch',
     description:
       'DEMO manual incident report: Pre-printed consignment docket DEMO-VW-CON-2026-118 for Sahyadri TransitBus-HV arrived out of sequence relative to the receiving gate register during SES-VW-006. Logged manually for administrative docket-book reconciliation.',
     classification: 'OTHER',

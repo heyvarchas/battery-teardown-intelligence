@@ -82,7 +82,7 @@ INSERT INTO "organizations" (
     "updated_at"
 ) VALUES (
     '00000000-0000-4000-8000-000000000001',
-    'DEMO — Default Workspace',
+    'DEMO -- Default Workspace',
     'demo-workspace',
     'Initial synthetic demonstration workspace created during multi-tenant migration to preserve existing records.',
     'ACTIVE',

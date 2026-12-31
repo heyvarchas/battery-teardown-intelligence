@@ -222,7 +222,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
         ? {
             targetType,
             targetId: b.id,
-            targetLabel: `${b.manufacturer} — ${b.modelName}`,
+            targetLabel: `${b.manufacturer} -- ${b.modelName}`,
             isDemo: b.isDemo,
           }
         : null;
@@ -266,7 +266,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
       return {
         targetType,
         targetId: inc.id,
-        targetLabel: `${inc.incidentCode} — ${inc.title}`,
+        targetLabel: `${inc.incidentCode} -- ${inc.title}`,
         isDemo: inc.isDemo,
         incidentReporterId: inc.reporterId,
         incidentInvestigatorId: inc.assignedInvestigatorId,
@@ -281,7 +281,7 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
         ? {
             targetType,
             targetId: p.id,
-            targetLabel: `${p.code} — ${p.title}`,
+            targetLabel: `${p.code} -- ${p.title}`,
             isDemo: p.isDemo,
             procedureIsArchived: p.isArchived,
           }

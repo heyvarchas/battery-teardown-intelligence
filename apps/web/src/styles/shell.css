@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Tearbat — Retro Desktop Environment, OS Menu Bar, Icons & Window Frame
+   Tearbat -- Retro Desktop Environment, OS Menu Bar, Icons & Window Frame
    ========================================================================== */
 
 .desktop-os {
@@ -16,6 +16,10 @@
 }
 
 @media (min-width: 64rem) {
+  .desktop-os {
+    background-color: var(--color-wallpaper-hill-near);
+  }
+
   .desktop-backdrop {
     display: block;
     position: fixed;
@@ -23,6 +27,7 @@
     z-index: 0;
     pointer-events: none;
     overflow: hidden;
+    background-color: var(--color-wallpaper-sky);
   }
 
   .desktop-backdrop-svg {
@@ -608,20 +613,25 @@
 
 .desktop-icon:hover {
   background-color: var(--color-desktop-chip-hover);
-  border-color: var(--color-border-olive);
+  border-color: var(--color-desktop-chip-hover-border);
+}
+
+.desktop-icon:focus-visible {
+  outline-color: var(--color-window-bg);
 }
 
 .desktop-icon[aria-current='page'] {
   background-color: var(--color-desktop-chip-active);
-  border-color: var(--color-purple);
+  border-color: var(--color-window-bg);
 }
 
 .desktop-icon-frame {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 3rem;
-  block-size: 3rem;
+  inline-size: 3.125rem;
+  block-size: 3.125rem;
+  filter: var(--shadow-icon);
 }
 
 .desktop-icon-label {
@@ -629,20 +639,20 @@
   font-weight: var(--weight-extrabold);
   line-height: 1.25;
   color: var(--color-text-primary);
-  padding-inline: 0.4rem;
-  padding-block: 0.125rem;
-  border-radius: 4px;
+  padding-inline: 0.45rem;
+  padding-block: 0.15rem;
+  border-radius: 5px;
   background-color: var(--color-desktop-label-bg);
-  border: 1px solid var(--color-border-olive);
+  border: 1.5px solid var(--color-border-strong);
 }
 
 .desktop-icon[aria-current='page'] .desktop-icon-label {
   background-color: var(--color-purple);
-  border-color: var(--color-purple);
+  border-color: var(--color-border-strong);
   color: var(--color-white);
 }
 
-/* Central Application Window — Full-Screen Natural Surface on Mobile */
+/* Central Application Window -- Full-Screen Natural Surface on Mobile */
 .desktop-window-slot {
   flex: 1 1 auto;
   min-inline-size: 0;

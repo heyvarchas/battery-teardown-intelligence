@@ -4,7 +4,7 @@
 
 All schema changes are tracked as forward-only incremental Prisma migrations under `apps/api/prisma/migrations/`.
 
-- **Controlled deployment command:** `npm run db:migrate` (executes `prisma migrate deploy` — never `prisma migrate dev` and never destructive resets).
+- **Controlled deployment command:** `npm run db:migrate` (executes `prisma migrate deploy` -- never `prisma migrate dev` and never destructive resets).
 - In `docker-compose.prod.yml`, the one-shot `migrate` service applies pending migrations after `postgres` passes health checks and before `api` starts.
 - Never run destructive migrations (`DROP TABLE`, column drops, or data-deleting transforms) automatically during deployment.
 

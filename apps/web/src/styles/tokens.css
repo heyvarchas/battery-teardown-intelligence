@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Tearbat — Retro Desktop Design Tokens
+   Tearbat -- Retro Desktop Design Tokens
    Centralised Foundation Palette & Semantic System
    ========================================================================== */
 
@@ -27,10 +27,28 @@
   --color-white: #ffffff;
   --color-border-strong: #111827;
 
-  /* Desktop Landscape Layers (Subtle Structural Tones Only) */
-  --color-desktop-cloud: #fdfdf8;
-  --color-desktop-hill-far: #d3dac6;
-  --color-desktop-hill-near: #b8c2a5;
+  /* Desktop Wallpaper -- Rich Illustrated Forest & Olive Landscape */
+  --color-wallpaper-sky: #47684b;
+  --color-wallpaper-sky-band: #5b7e5b;
+  --color-wallpaper-sun: #fef3c7;
+  --color-wallpaper-cloud: #d3dac6;
+  --color-wallpaper-hill-far: #39573d;
+  --color-wallpaper-hill-mid: #2d4932;
+  --color-wallpaper-hill-near: #223927;
+  --color-wallpaper-tree-light: #527548;
+  --color-wallpaper-tree-mid: #3a5b3b;
+  --color-wallpaper-tree-dark: #1a2e1f;
+  --color-wallpaper-foliage-accent: #6c8d55;
+  --color-wallpaper-structure: #314d36;
+  --color-wallpaper-path: #415f42;
+
+  /* Colourful Retro Desktop Icon Illustration Palette */
+  --color-icon-olive: #8ea668;
+  --color-icon-amber: #eb9d2a;
+  --color-icon-yellow: #fde047;
+  --color-icon-sky: #7dd3fc;
+  --color-icon-teal: #5eead4;
+  --color-icon-coral: #f87171;
 
   /* Interactive States */
   --color-orange-hover: #f2aa3d;
@@ -55,13 +73,15 @@
 
   /* Tactile Elevation & Scrims */
   --color-scrim: rgba(17, 24, 39, 0.42);
-  --color-desktop-chip-hover: rgba(253, 253, 248, 0.72);
-  --color-desktop-chip-active: rgba(253, 253, 248, 0.94);
-  --color-desktop-label-bg: rgba(238, 239, 233, 0.92);
-  --shadow-window: 0 20px 44px rgba(17, 24, 39, 0.14), 0 2px 6px rgba(17, 24, 39, 0.08);
+  --color-desktop-chip-hover: rgba(253, 253, 248, 0.18);
+  --color-desktop-chip-hover-border: rgba(253, 253, 248, 0.58);
+  --color-desktop-chip-active: rgba(253, 253, 248, 0.24);
+  --color-desktop-label-bg: rgba(253, 253, 248, 0.95);
+  --shadow-window: 0 24px 52px rgba(17, 24, 39, 0.34), 0 4px 12px rgba(17, 24, 39, 0.18);
+  --shadow-icon: drop-shadow(0 2px 3px rgba(17, 24, 39, 0.38));
   --shadow-popover: 0 12px 28px rgba(17, 24, 39, 0.16);
 
-  /* Typography — Friendly Rounded Sans (Nunito) */
+  /* Typography -- Friendly Rounded Sans (Nunito) */
   --font-sans: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
   /* Type Scale */

@@ -1,8 +1,8 @@
-# Design System — Battery Teardown Intelligence Platform
+# Design System -- Battery Teardown Intelligence Platform
 
 ## 1. Visual Identity & Personality
 
-- **Brand personality:** Confident, approachable, energetic, industrial, and intelligent — inspired by Wise's bold, optimistic light design language rather than generic dark SaaS templates.
+- **Brand personality:** Confident, approachable, energetic, industrial, and intelligent -- inspired by Wise's bold, optimistic light design language rather than generic dark SaaS templates.
 - **Core tenet:** High-contrast colour blocks and expressive display typography create unmistakable presence on overview and brand surfaces, while operational screens (procedures, teardown sessions, incidents, catalogue) stay bright, calm, and effortless to read.
 
 ## 2. Colour System
@@ -21,10 +21,10 @@ All values are defined as CSS custom properties in `apps/web/src/styles/tokens.c
 
 ### Contrast Guarantees (WCAG AA+)
 
-- `#163300` on `#9FE870` (~9.8:1) and `#A0E1E1` (~9.8:1) — AAA.
-- `#FFFFFF` on `#163300` (~13.8:1) — AAA.
-- `#21231D` on `#FFFFFF` (~15.5:1) and `#F7F8F5` (~14.6:1) — AAA.
-- `#454745` on `#FFFFFF` (~9.2:1) and `#F7F8F5` (~8.7:1) — AAA.
+- `#163300` on `#9FE870` (~9.8:1) and `#A0E1E1` (~9.8:1) -- AAA.
+- `#FFFFFF` on `#163300` (~13.8:1) -- AAA.
+- `#21231D` on `#FFFFFF` (~15.5:1) and `#F7F8F5` (~14.6:1) -- AAA.
+- `#454745` on `#FFFFFF` (~9.2:1) and `#F7F8F5` (~8.7:1) -- AAA.
 
 ## 3. Typography
 

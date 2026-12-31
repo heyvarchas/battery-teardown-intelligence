@@ -472,8 +472,8 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
           <DesktopWindow
             title={
               activeOrganization
-                ? `Tearbat · ${activeOrganization.organizationName} — ${currentRoute.label}`
-                : `Tearbat — ${currentRoute.label}`
+                ? `Tearbat · ${activeOrganization.organizationName} -- ${currentRoute.label}`
+                : `Tearbat -- ${currentRoute.label}`
             }
             windowState={windowState}
             offset={windowOffset}

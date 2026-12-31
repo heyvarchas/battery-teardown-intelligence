@@ -28,9 +28,9 @@ import {
 const DEMO_STEPS_V1 = [
   {
     stepNumber: 1,
-    title: 'DEMO Step 1 — Synthetic Intake Verification',
+    title: 'DEMO Step 1 -- Synthetic Intake Verification',
     description: 'DEMO placeholder step confirming fixture staging and reference ID check.',
-    safetyNote: 'DEMO synthetic safety note — not a real teardown instruction.',
+    safetyNote: 'DEMO synthetic safety note -- not a real teardown instruction.',
   },
 ];
 
@@ -38,7 +38,7 @@ const DEMO_STEPS_V2 = [
   ...DEMO_STEPS_V1,
   {
     stepNumber: 2,
-    title: 'DEMO Step 2 — Synthetic Documentation Sign-off',
+    title: 'DEMO Step 2 -- Synthetic Documentation Sign-off',
     description: 'DEMO placeholder step added in revision 2 for historical reference testing.',
     safetyNote: null,
   },

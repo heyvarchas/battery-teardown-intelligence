@@ -1,4 +1,4 @@
-# Battery Operations Intelligence Platform — Demo Guide
+# Battery Operations Intelligence Platform -- Demo Guide
 
 ## 1. Product Overview
 
@@ -12,7 +12,7 @@ The **Battery Operations Intelligence Platform** is a multi-tenant operational w
 - **Operational Analytics & Intelligence**: Live PostgreSQL aggregations with strict `OPERATIONAL` (default), `DEMO`, and `ALL` dataset scope separation.
 - **Activity Center & Notifications**: Organization-scoped in-app notifications with deduplication, target access rechecks, and per-user preferences.
 
-> **Important boundary**: All records in the demo organization are **synthetic DEMO data**. Procedures and records represent administrative documentation and operational governance templates only — never physical battery dismantling instructions, OEM specifications, or safety certifications.
+> **Important boundary**: All records in the demo organization are **synthetic DEMO data**. Procedures and records represent administrative documentation and operational governance templates only -- never physical battery dismantling instructions, OEM specifications, or safety certifications.
 
 ---
 
@@ -41,7 +41,7 @@ The **Battery Operations Intelligence Platform** is a multi-tenant operational w
 ### Prerequisites
 
 - Node.js 20+ and npm 10+
-- Local PostgreSQL instance configured via `.env` (copy `.env.example` to `.env` and configure your own local `DATABASE_URL` and strong `AUTH_SECRET` — never commit `.env`).
+- Local PostgreSQL instance configured via `.env` (copy `.env.example` to `.env` and configure your own local `DATABASE_URL` and strong `AUTH_SECRET` -- never commit `.env`).
 
 ### Setup & Run
 
@@ -125,12 +125,12 @@ npm run demo:bootstrap-users
 Sign in as a VoltWorks **Administrator** (or switch roles at steps 5, 9, and 12 to showcase RBAC):
 
 1. **Workspace Overview (`#/overview`)**: Confirm the active workspace switcher shows **VoltWorks Battery Operations** with the `DEMO` badge. Inspect the live Workspace Summary KPIs (`8` packs, `5` procedures, `12` sessions, `25` evidence records, `9` incidents) and Workspace Status tab.
-2. **Battery Catalogue (`#/battery-catalogue`)**: Browse the 8 synthetic packs across 6 manufacturers. Highlight **DEMO — Solaris Industrial / DEMO Pack-C (Partial Spec Example)** demonstrating transparent `Not specified` fields alongside fully specified packs like **DEMO Swappable-2W 51V**.
+2. **Battery Catalogue (`#/battery-catalogue`)**: Browse the 8 synthetic packs across 6 manufacturers. Highlight **DEMO -- Solaris Industrial / DEMO Pack-C (Partial Spec Example)** demonstrating transparent `Not specified` fields alongside fully specified packs like **DEMO Swappable-2W 51V**.
 3. **Battery Evidence Trail**: Inside **DEMO Pack-C**, scroll to **Linked evidence & media** and inspect `EVD-VW-003` (synthetic intake placard PNG preview) and `EVD-VW-015` (`DEMO-VW-PARTIAL-103-intake-packet.pdf`), or click **Download** to verify authenticated SHA-256 download. Click **View sessions**.
-4. **Teardown Sessions (`#/teardown-sessions`)**: Open **`SES-VW-008`** (`PAUSED` — Solaris Pack-C) or **`SES-VW-002`** (`COMPLETED` — Deccan Swappable-2W, 75 min wall-clock including pause).
+4. **Teardown Sessions (`#/teardown-sessions`)**: Open **`SES-VW-008`** (`PAUSED` -- Solaris Pack-C) or **`SES-VW-002`** (`COMPLETED` -- Deccan Swappable-2W, 75 min wall-clock including pause).
 5. **Pinned Approved Procedure**: Inspect the session header showing the exact immutable pinned procedure (`PROC-VW-001 v2` or `PROC-VW-002 v2`, `APPROVED`, with SHA-256 content hash). Click **View procedures** (`#/procedures`) to show the 5 governance procedures across `APPROVED`, `IN_REVIEW` (`PROC-VW-003`), `DRAFT` (`PROC-VW-004`), and `REJECTED` (`PROC-VW-005`) states, and switch to **Approved (Technician view)** to confirm only the 2 approved versions are exposed.
 6. **Session Observations & Event History**: Return to `SES-VW-008` (or `SES-VW-002`) to review its append-only observations (`ANOMALY` `DEMO-VW-PARTIAL-103` and `PROCESS_DEVIATION`) and chronological session lifecycle events (`CREATED` → `STARTED` → `OBSERVATION_RECORDED` → `PAUSED`).
-7. **Related Incidents (`#/incidents`)**: Click **View incidents**. Filter by `SAFETY_CONCERN` or open **`INC-VW-004`** (`DATA_INTEGRITY`, `HIGH`, `ACKNOWLEDGED`) and **`INC-VW-005`** (`SAFETY_CONCERN`, `CRITICAL`, `UNDER_INVESTIGATION` — escalated from the same `SES-VW-008` observation via a justified manager duplicate override).
+7. **Related Incidents (`#/incidents`)**: Click **View incidents**. Filter by `SAFETY_CONCERN` or open **`INC-VW-004`** (`DATA_INTEGRITY`, `HIGH`, `ACKNOWLEDGED`) and **`INC-VW-005`** (`SAFETY_CONCERN`, `CRITICAL`, `UNDER_INVESTIGATION` -- escalated from the same `SES-VW-008` observation via a justified manager duplicate override).
 8. **Investigation Notes & Evidence**: On `INC-VW-005` (or `INC-VW-007`, `CLOSED` by Safety Officer), inspect the immutable source observation card, append-only investigation notes (`SAFETY_ASSESSMENT`, `EVIDENCE_REFERENCE`), and **Linked evidence & media** (`EVD-VW-003`, `EVD-VW-015`).
 9. **Incident Lifecycle & Audit Trail**: Inspect the chronological event history on **`INC-VW-005`** (showing `CREATED_FROM_OBSERVATION` with duplicate override metadata and `INVESTIGATOR_REASSIGNED` from Supervisor to Safety Officer) and **`INC-VW-006`** (showing `RESOLVED` → `REOPENED` → `INVESTIGATION_STARTED`). Optional role-switch demo: sign in as `Supervisor` to show `SAFETY_CONCERN` resolution is blocked (`403`), then as `Safety Officer` to resolve/close.
 10. **Operational Analytics (`#/analytics`)**: Open the Analytics module. Note the Active Scope & Filter Context Bar at the top.

@@ -175,7 +175,7 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
 
           <h1 id="main-content" tabIndex={-1} className="overview-hero-title">
             <span className="overview-hero-brand">Tearbat</span>
-            <span className="sr-only"> — </span>
+            <span className="sr-only"> -- </span>
             <span className="overview-hero-descriptor">
               Battery Operations <mark className="highlight-yellow">Intelligence Platform</mark>
             </span>

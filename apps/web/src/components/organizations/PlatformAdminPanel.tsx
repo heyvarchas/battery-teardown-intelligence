@@ -20,7 +20,7 @@ import {
 import { useAuth } from '../../context/useAuth';
 
 function formatDateTime(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '--';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString(undefined, {
@@ -312,7 +312,7 @@ export function PlatformAdminPanel() {
 
                   {org.status === 'SUSPENDED' && org.suspensionReason ? (
                     <p className="type-small">
-                      Suspended {formatDateTime(org.suspendedAt)} — Reason: {org.suspensionReason}
+                      Suspended {formatDateTime(org.suspendedAt)} -- Reason: {org.suspensionReason}
                     </p>
                   ) : null}
 

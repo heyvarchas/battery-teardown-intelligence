@@ -47,7 +47,7 @@ const SEVERITY_CLASS: Record<IncidentSeverity, string> = {
 };
 
 function formatDate(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '--';
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? iso
@@ -223,7 +223,7 @@ export function IncidentDetailPanel({
           <dt className="detail-term">Linked battery pack</dt>
           <dd className="detail-value">
             {incident.batteryPack
-              ? `${incident.batteryPack.isDemo ? '[DEMO] ' : ''}${incident.batteryPack.manufacturer} — ${incident.batteryPack.modelName}`
+              ? `${incident.batteryPack.isDemo ? '[DEMO] ' : ''}${incident.batteryPack.manufacturer} -- ${incident.batteryPack.modelName}`
               : 'None'}
           </dd>
         </div>
@@ -496,7 +496,7 @@ export function IncidentDetailPanel({
       {/* Append-Only Investigation Notes */}
       <section className="stack-3" aria-label="Investigation notes">
         <h3 className="type-label">
-          Investigation notes ({incident.notes.length}) — append-only log
+          Investigation notes ({incident.notes.length}) -- append-only log
         </h3>
 
         {incident.notes.length === 0 ? (

@@ -52,7 +52,7 @@ export function BrandWordmark({
       <span className="brand-wordmark-text">
         Tearbat
         {includeDescriptorSrOnly ? (
-          <span className="sr-only"> — Battery Operations Intelligence Platform</span>
+          <span className="sr-only"> -- Battery Operations Intelligence Platform</span>
         ) : null}
       </span>
     </span>

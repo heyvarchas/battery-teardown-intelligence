@@ -47,7 +47,7 @@ const SESSION_STATUS_CLASS: Record<TeardownSessionStatus, string> = {
 };
 
 function formatDate(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '--';
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? iso
@@ -221,7 +221,7 @@ export function SessionDetailPanel({
             <span className={SESSION_STATUS_CLASS[session.status]}>{session.status}</span>
           </div>
           <h2 className="type-heading-md">
-            {session.batteryPack.manufacturer} — {session.batteryPack.modelName}
+            {session.batteryPack.manufacturer} -- {session.batteryPack.modelName}
           </h2>
           <p className="type-small">
             Pinned procedure:{' '}
@@ -526,7 +526,7 @@ export function SessionDetailPanel({
       {/* Append-Only Observation Timeline */}
       <section className="stack-3" aria-label="Session observations">
         <h3 className="type-label">
-          Observations ({session.observations.length}) — append-only log
+          Observations ({session.observations.length}) -- append-only log
         </h3>
 
         {escalatedMessage ? (

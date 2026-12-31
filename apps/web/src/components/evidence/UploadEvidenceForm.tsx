@@ -176,7 +176,7 @@ export function UploadEvidenceForm({
                 ? batteries.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.isDemo ? '[DEMO] ' : ''}
-                      {b.manufacturer} — {b.modelName}
+                      {b.manufacturer} -- {b.modelName}
                     </option>
                   ))
                 : targetType === 'TEARDOWN_SESSION'
@@ -189,7 +189,7 @@ export function UploadEvidenceForm({
                   : incidents.map((i) => (
                       <option key={i.id} value={i.id}>
                         {i.isDemo ? '[DEMO] ' : ''}
-                        {i.incidentCode} — {i.title}
+                        {i.incidentCode} -- {i.title}
                       </option>
                     ))}
             </select>

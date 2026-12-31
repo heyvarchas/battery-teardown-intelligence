@@ -849,7 +849,7 @@ describe('Phase D7: Interactive Demo Identities, 6-Role Verification & End-to-En
           headers: { 'Content-Type': 'application/json', Cookie: authorCookie },
           body: JSON.stringify({
             code: 'PROC-VW-DEMO-WT',
-            title: 'DEMO — Walkthrough Governance Checklist',
+            title: 'DEMO -- Walkthrough Governance Checklist',
             summary: 'Synthetic administrative documentation template for D7 walkthrough test.',
             batteryPackId: packC.id,
             isDemo: true,

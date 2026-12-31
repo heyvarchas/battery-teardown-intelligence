@@ -256,7 +256,7 @@ export function ProcedureDraftForm({
               <option value="">None (specify battery model below)</option>
               {batteries.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.manufacturer} — {b.modelName}
+                  {b.manufacturer} -- {b.modelName}
                 </option>
               ))}
             </select>
@@ -380,7 +380,7 @@ export function ProcedureDraftForm({
               type="text"
               className="form-input"
               aria-label={`Step ${idx + 1} title`}
-              placeholder="Step title (e.g. DEMO Step — Verify labelling)"
+              placeholder="Step title (e.g. DEMO Step -- Verify labelling)"
               value={step.title}
               onChange={(e) =>
                 setSteps((prev) =>

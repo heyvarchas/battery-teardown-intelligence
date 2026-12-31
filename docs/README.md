@@ -4,7 +4,7 @@ Project documentation for the **Battery Teardown Intelligence Platform**.
 
 ## Contents
 
-- [Architecture Overview](./architecture.md) — Monorepo workspace layout, runtime contracts, and development workflow.
+- [Architecture Overview](./architecture.md) -- Monorepo workspace layout, runtime contracts, and development workflow.
 
 ## UI Design Direction
 

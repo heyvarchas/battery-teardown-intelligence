@@ -41,7 +41,7 @@ Startup validation in [env.ts](../apps/api/src/config/env.ts) fails fast if requ
 | `TRUST_PROXY`                  | Recommended (`1`)              | `false`                      | Required behind Nginx/ALB so `req.ip` reflects client IP for rate limiting                                |
 | `CORS_ORIGIN`                  | **Yes**                        | `http://localhost:5173`      | Comma-separated exact HTTP(S) origins; `*` is always rejected; `localhost` rejected in `production`       |
 | `WEB_PORT`                     | No                             | `8080`                       | Host port mapped to the `web` Nginx container                                                             |
-| `DATABASE_URL`                 | **Yes**                        | —                            | PostgreSQL URI; placeholder passwords (`change_me`) rejected in strict envs                               |
+| `DATABASE_URL`                 | **Yes**                        | --                            | PostgreSQL URI; placeholder passwords (`change_me`) rejected in strict envs                               |
 | `AUTH_SECRET`                  | **Yes**                        | Ephemeral random (dev only)  | Persistent `>= 32` char high-entropy secret (`openssl rand -hex 32`); placeholders & low entropy rejected |
 | `SESSION_TTL_HOURS`            | No                             | `24`                         | Sliding/fixed session lifetime in hours                                                                   |
 | `SESSION_COOKIE_NAME`          | No                             | `bti_session`                | HTTP-only session cookie name                                                                             |

@@ -3,7 +3,7 @@
 ## 1. Authentication & Session Security
 
 - **Password Hashing:** Argon2id (`argon2` native bindings, memory-hard hashing) with constant-time dummy verification on unknown email logins to mitigate timing-based account enumeration.
-- **Session Tokens:** Cryptographically random 32-byte tokens stored in PostgreSQL strictly as `HMAC-SHA-256(rawToken, AUTH_SECRET)` digests — raw session tokens are never stored in the database or written to logs.
+- **Session Tokens:** Cryptographically random 32-byte tokens stored in PostgreSQL strictly as `HMAC-SHA-256(rawToken, AUTH_SECRET)` digests -- raw session tokens are never stored in the database or written to logs.
 - **Cookie Flags:** `HttpOnly`, `SameSite=Lax`, `Path=/`, explicit expiry (`SESSION_TTL_HOURS`), and `Secure=true` by default in `staging` and `production` (`COOKIE_SECURE`).
 - **Session Fixation & Revocation:** Logging in revokes any prior session cookie attached to the request; logout revokes the session hash immediately; deactivating a user revokes all active sessions for that user.
 

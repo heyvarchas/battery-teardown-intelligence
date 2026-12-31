@@ -727,8 +727,8 @@ export function generateSyntheticDemoCsv(
       : val;
 
   const lines: string[] = [
-    `# SYNTHETIC DEMO CSV (${evidenceCode}) — ${title}`,
-    '# VoltWorks Battery Operations (voltworks-demo) — Illustrative administrative dataset only; not real OEM or operational records.',
+    `# SYNTHETIC DEMO CSV (${evidenceCode}) -- ${title}`,
+    '# VoltWorks Battery Operations (voltworks-demo) -- Illustrative administrative dataset only; not real OEM or operational records.',
     headers.map(escapeCsv).join(','),
     ...rows.map((row) => row.map(escapeCsv).join(',')),
   ];
@@ -743,7 +743,7 @@ export function generateSyntheticDemoText(
 ): Buffer {
   const body = [
     '========================================================================',
-    `SYNTHETIC DEMO RECORD — ${evidenceCode}`,
+    `SYNTHETIC DEMO RECORD -- ${evidenceCode}`,
     `Title: ${title}`,
     'Organization: VoltWorks Battery Operations (voltworks-demo, Bengaluru)',
     'Notice: Synthetic demonstration text file only. Not verified field evidence.',

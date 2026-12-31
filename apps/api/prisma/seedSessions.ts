@@ -40,28 +40,28 @@ export const DEMO_OPERATIONS_USERS: readonly DemoOperationsUserSpec[] = [
     key: 'SUPERVISOR',
     id: '22222222-2222-4222-8222-222222222203',
     email: 'demo.supervisor@voltworks-demo.example',
-    displayName: 'DEMO Supervisor — VoltWorks Operations',
+    displayName: 'DEMO Supervisor -- VoltWorks Operations',
     role: 'SUPERVISOR',
   },
   {
     key: 'TECH_1',
     id: '22222222-2222-4222-8222-222222222204',
     email: 'demo.tech1@voltworks-demo.example',
-    displayName: 'DEMO Technician 1 — Bay Alpha',
+    displayName: 'DEMO Technician 1 -- Bay Alpha',
     role: 'TECHNICIAN',
   },
   {
     key: 'TECH_2',
     id: '22222222-2222-4222-8222-222222222205',
     email: 'demo.tech2@voltworks-demo.example',
-    displayName: 'DEMO Technician 2 — Bay Beta',
+    displayName: 'DEMO Technician 2 -- Bay Beta',
     role: 'TECHNICIAN',
   },
   {
     key: 'TECH_3',
     id: '22222222-2222-4222-8222-222222222206',
     email: 'demo.tech3@voltworks-demo.example',
-    displayName: 'DEMO Technician 3 — Bay Gamma',
+    displayName: 'DEMO Technician 3 -- Bay Gamma',
     role: 'TECHNICIAN',
   },
 ];
@@ -124,7 +124,7 @@ export interface DemoTeardownSessionSpec {
  * (no physical battery dismantling or hazardous-material handling guidance).
  */
 export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
-  // 1. COMPLETED (45 min) — PROC-VW-001 v2 — Pack 1101 — Tech 1
+  // 1. COMPLETED (45 min) -- PROC-VW-001 v2 -- Pack 1101 -- Tech 1
   {
     sessionCode: 'SES-VW-001',
     batteryPackId: '11111111-1111-4111-8111-111111111101',
@@ -170,7 +170,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     ],
   },
 
-  // 2. COMPLETED (75 min with PAUSE/RESUME) — PROC-VW-002 v2 — Pack 1104 — Tech 2
+  // 2. COMPLETED (75 min with PAUSE/RESUME) -- PROC-VW-002 v2 -- Pack 1104 -- Tech 2
   {
     sessionCode: 'SES-VW-002',
     batteryPackId: '11111111-1111-4111-8111-111111111104',
@@ -235,7 +235,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     ],
   },
 
-  // 3. COMPLETED (60 min with REASSIGN before START) — PROC-VW-001 v2 — Pack 1102 — Tech 1 -> Tech 3
+  // 3. COMPLETED (60 min with REASSIGN before START) -- PROC-VW-001 v2 -- Pack 1102 -- Tech 1 -> Tech 3
   {
     sessionCode: 'SES-VW-003',
     batteryPackId: '11111111-1111-4111-8111-111111111102',
@@ -287,7 +287,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     ],
   },
 
-  // 4. COMPLETED (90 min with PAUSE + obs during PAUSE + RESUME) — PROC-VW-002 v2 — Pack 1106 — Tech 1
+  // 4. COMPLETED (90 min with PAUSE + obs during PAUSE + RESUME) -- PROC-VW-002 v2 -- Pack 1106 -- Tech 1
   {
     sessionCode: 'SES-VW-004',
     batteryPackId: '11111111-1111-4111-8111-111111111106',
@@ -351,7 +351,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     ],
   },
 
-  // 5. IN_PROGRESS — PROC-VW-002 v2 — Pack 1105 — Tech 2
+  // 5. IN_PROGRESS -- PROC-VW-002 v2 -- Pack 1105 -- Tech 2
   {
     sessionCode: 'SES-VW-005',
     batteryPackId: '11111111-1111-4111-8111-111111111105',
@@ -391,7 +391,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     ],
   },
 
-  // 6. IN_PROGRESS (with PAUSE/RESUME) — PROC-VW-001 v2 — Pack 1107 — Tech 3
+  // 6. IN_PROGRESS (with PAUSE/RESUME) -- PROC-VW-001 v2 -- Pack 1107 -- Tech 3
   {
     sessionCode: 'SES-VW-006',
     batteryPackId: '11111111-1111-4111-8111-111111111107',
@@ -436,7 +436,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     ],
   },
 
-  // 7. IN_PROGRESS — PROC-VW-002 v2 — Pack 1108 — Tech 1
+  // 7. IN_PROGRESS -- PROC-VW-002 v2 -- Pack 1108 -- Tech 1
   {
     sessionCode: 'SES-VW-007',
     batteryPackId: '11111111-1111-4111-8111-111111111108',
@@ -476,7 +476,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     ],
   },
 
-  // 8. PAUSED — PROC-VW-001 v2 — Pack 1103 (Partial Spec!) — Tech 2
+  // 8. PAUSED -- PROC-VW-001 v2 -- Pack 1103 (Partial Spec!) -- Tech 2
   {
     sessionCode: 'SES-VW-008',
     batteryPackId: '11111111-1111-4111-8111-111111111103',
@@ -522,7 +522,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     ],
   },
 
-  // 9. PAUSED (with REASSIGN while PAUSED) — PROC-VW-002 v2 — Pack 1104 — Tech 3 -> Tech 2
+  // 9. PAUSED (with REASSIGN while PAUSED) -- PROC-VW-002 v2 -- Pack 1104 -- Tech 3 -> Tech 2
   {
     sessionCode: 'SES-VW-009',
     batteryPackId: '11111111-1111-4111-8111-111111111104',
@@ -568,7 +568,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     ],
   },
 
-  // 10. PLANNED — PROC-VW-001 v2 — Pack 1101 — Tech 1
+  // 10. PLANNED -- PROC-VW-001 v2 -- Pack 1101 -- Tech 1
   {
     sessionCode: 'SES-VW-010',
     batteryPackId: '11111111-1111-4111-8111-111111111101',
@@ -581,7 +581,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     timeline: [],
   },
 
-  // 11. PLANNED — PROC-VW-002 v2 — Pack 1107 — Tech 3
+  // 11. PLANNED -- PROC-VW-002 v2 -- Pack 1107 -- Tech 3
   {
     sessionCode: 'SES-VW-011',
     batteryPackId: '11111111-1111-4111-8111-111111111107',
@@ -594,7 +594,7 @@ export const DEMO_TEARDOWN_SESSIONS: readonly DemoTeardownSessionSpec[] = [
     timeline: [],
   },
 
-  // 12. PLANNED — PROC-VW-001 v2 — Pack 1106 — Tech 3
+  // 12. PLANNED -- PROC-VW-001 v2 -- Pack 1106 -- Tech 3
   {
     sessionCode: 'SES-VW-012',
     batteryPackId: '11111111-1111-4111-8111-111111111106',

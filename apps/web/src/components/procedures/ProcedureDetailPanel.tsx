@@ -22,7 +22,7 @@ const STATUS_CLASS: Record<ProcedureStatus, string> = {
 };
 
 function formatDate(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '--';
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? iso
@@ -55,7 +55,7 @@ export function ProcedureDetailPanel({
     procedure.versions.find((v) => v.id === selectedVersionId) ?? procedure.versions[0] ?? null;
 
   const batteryLabel = procedure.batteryPack
-    ? `${procedure.batteryPack.manufacturer} — ${procedure.batteryPack.modelName}`
+    ? `${procedure.batteryPack.manufacturer} -- ${procedure.batteryPack.modelName}`
     : (procedure.batteryModelLabel ?? 'Unassigned');
 
   const handleSubmitDraft = async () => {
@@ -179,7 +179,7 @@ export function ProcedureDetailPanel({
               <dt className="detail-term">Content origin</dt>
               <dd className="detail-value">
                 {selectedVersion.contentOrigin}
-                {selectedVersion.isAiGenerated ? ' (AI-flagged — non-approvable)' : ''}
+                {selectedVersion.isAiGenerated ? ' (AI-flagged -- non-approvable)' : ''}
               </dd>
             </div>
             <div className="detail-row">
@@ -226,7 +226,7 @@ export function ProcedureDetailPanel({
               <ul className="proc-ref-list" role="list">
                 {selectedVersion.sourceReferences.map((ref, idx) => (
                   <li key={idx} className="type-small">
-                    <strong>{ref.title}</strong> — {ref.citation}
+                    <strong>{ref.title}</strong> -- {ref.citation}
                     {ref.url ? (
                       <>
                         {' '}

@@ -215,7 +215,7 @@ function mapAssociationRow(row: PrismaAssociationRow): EvidenceAssociationAuthMe
 
   if (targetType === 'BATTERY_PACK' && row.batteryPack) {
     targetId = row.batteryPack.id;
-    targetLabel = `${row.batteryPack.manufacturer} — ${row.batteryPack.modelName}`;
+    targetLabel = `${row.batteryPack.manufacturer} -- ${row.batteryPack.modelName}`;
   } else if (targetType === 'TEARDOWN_SESSION' && row.teardownSession) {
     targetId = row.teardownSession.id;
     targetLabel = row.teardownSession.sessionCode;
@@ -224,10 +224,10 @@ function mapAssociationRow(row: PrismaAssociationRow): EvidenceAssociationAuthMe
     targetLabel = `${row.sessionObservation.session.sessionCode} (${row.sessionObservation.observationType})`;
   } else if (targetType === 'INCIDENT' && row.incident) {
     targetId = row.incident.id;
-    targetLabel = `${row.incident.incidentCode} — ${row.incident.title}`;
+    targetLabel = `${row.incident.incidentCode} -- ${row.incident.title}`;
   } else if (targetType === 'PROCEDURE' && row.procedure) {
     targetId = row.procedure.id;
-    targetLabel = `${row.procedure.code} — ${row.procedure.title}`;
+    targetLabel = `${row.procedure.code} -- ${row.procedure.title}`;
   } else if (targetType === 'PROCEDURE_VERSION' && row.procedureVersion) {
     targetId = row.procedureVersion.id;
     targetLabel = `${row.procedureVersion.procedure.code} v${row.procedureVersion.versionNumber}`;
@@ -422,7 +422,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
         ? {
             targetType,
             targetId: b.id,
-            targetLabel: `${b.manufacturer} — ${b.modelName}`,
+            targetLabel: `${b.manufacturer} -- ${b.modelName}`,
             isDemo: b.isDemo,
           }
         : null;
@@ -481,7 +481,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
         ? {
             targetType,
             targetId: inc.id,
-            targetLabel: `${inc.incidentCode} — ${inc.title}`,
+            targetLabel: `${inc.incidentCode} -- ${inc.title}`,
             isDemo: inc.isDemo,
             incidentReporterId: inc.reporterId,
             incidentInvestigatorId: inc.assignedInvestigatorId,
@@ -499,7 +499,7 @@ export class PrismaEvidenceRepository implements EvidenceRepository {
         ? {
             targetType,
             targetId: p.id,
-            targetLabel: `${p.code} — ${p.title}`,
+            targetLabel: `${p.code} -- ${p.title}`,
             isDemo: p.isDemo,
             procedureIsArchived: p.isArchived,
           }

@@ -125,7 +125,7 @@ export function CreateSessionForm({
             <option value="">Select a battery pack</option>
             {batteries.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.manufacturer} — {b.modelName}
+                {b.manufacturer} -- {b.modelName}
               </option>
             ))}
           </select>
@@ -145,7 +145,7 @@ export function CreateSessionForm({
             <option value="">Select an approved procedure version</option>
             {approvedProcedures.map((proc) => (
               <option key={proc.approvedVersion.id} value={proc.approvedVersion.id}>
-                {proc.code} · v{proc.approvedVersion.versionNumber} — {proc.title}
+                {proc.code} · v{proc.approvedVersion.versionNumber} -- {proc.title}
               </option>
             ))}
           </select>

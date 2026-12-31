@@ -245,7 +245,7 @@ describe('Milestone M9: Notifications & Activity Center (Events, Deduplication, 
           {
             stepNumber: 1,
             title: 'DEMO Step 1',
-            description: 'Synthetic placeholder step — not operational guidance.',
+            description: 'Synthetic placeholder step -- not operational guidance.',
           },
         ],
         sourceReferences: [{ title: 'DEMO Ref', citation: 'REF-1', url: null }],

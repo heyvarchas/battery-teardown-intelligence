@@ -383,7 +383,7 @@ export function ProceduresPage({ onNavigate }: ProceduresPageProps) {
                               <span className="catalogue-item-model">{proc.title}</span>
                               <span className="catalogue-item-meta">
                                 {proc.batteryPack
-                                  ? `${proc.batteryPack.manufacturer} — ${proc.batteryPack.modelName}`
+                                  ? `${proc.batteryPack.manufacturer} -- ${proc.batteryPack.modelName}`
                                   : (proc.batteryModelLabel ?? 'No battery linked')}
                               </span>
                             </button>
@@ -678,7 +678,7 @@ export function ProceduresPage({ onNavigate }: ProceduresPageProps) {
                         <ul className="proc-ref-list" role="list">
                           {selectedApproved.approvedVersion.sourceReferences.map((ref, idx) => (
                             <li key={idx} className="type-small">
-                              <strong>{ref.title}</strong> — {ref.citation}
+                              <strong>{ref.title}</strong> -- {ref.citation}
                             </li>
                           ))}
                         </ul>

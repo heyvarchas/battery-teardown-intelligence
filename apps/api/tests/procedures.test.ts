@@ -24,9 +24,9 @@ import {
 const DEMO_STEPS = [
   {
     stepNumber: 1,
-    title: 'DEMO Step 1 — Synthetic Intake Check',
+    title: 'DEMO Step 1 -- Synthetic Intake Check',
     description: 'DEMO placeholder step verifying label visibility and fixture staging.',
-    safetyNote: 'DEMO synthetic safety note — not a real teardown instruction.',
+    safetyNote: 'DEMO synthetic safety note -- not a real teardown instruction.',
   },
 ];
 

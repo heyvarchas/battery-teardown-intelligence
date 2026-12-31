@@ -35,42 +35,42 @@ export const INTERACTIVE_DEMO_USERS: readonly InteractiveDemoUserSpec[] = [
   {
     id: '22222222-2222-4222-8222-222222222301',
     email: 'interactive.admin@voltworks-demo.example',
-    displayName: 'DEMO Interactive Administrator — VoltWorks',
+    displayName: 'DEMO Interactive Administrator -- VoltWorks',
     role: 'ADMINISTRATOR',
     passwordEnvVar: 'DEMO_ADMIN_PASSWORD',
   },
   {
     id: '22222222-2222-4222-8222-222222222302',
     email: 'interactive.supervisor@voltworks-demo.example',
-    displayName: 'DEMO Interactive Supervisor — VoltWorks',
+    displayName: 'DEMO Interactive Supervisor -- VoltWorks',
     role: 'SUPERVISOR',
     passwordEnvVar: 'DEMO_SUPERVISOR_PASSWORD',
   },
   {
     id: '22222222-2222-4222-8222-222222222303',
     email: 'interactive.author@voltworks-demo.example',
-    displayName: 'DEMO Interactive Author — VoltWorks',
+    displayName: 'DEMO Interactive Author -- VoltWorks',
     role: 'AUTHOR',
     passwordEnvVar: 'DEMO_AUTHOR_PASSWORD',
   },
   {
     id: '22222222-2222-4222-8222-222222222304',
     email: 'interactive.reviewer@voltworks-demo.example',
-    displayName: 'DEMO Interactive Reviewer — VoltWorks',
+    displayName: 'DEMO Interactive Reviewer -- VoltWorks',
     role: 'REVIEWER',
     passwordEnvVar: 'DEMO_REVIEWER_PASSWORD',
   },
   {
     id: '22222222-2222-4222-8222-222222222305',
     email: 'interactive.technician@voltworks-demo.example',
-    displayName: 'DEMO Interactive Technician — VoltWorks',
+    displayName: 'DEMO Interactive Technician -- VoltWorks',
     role: 'TECHNICIAN',
     passwordEnvVar: 'DEMO_TECHNICIAN_PASSWORD',
   },
   {
     id: '22222222-2222-4222-8222-222222222306',
     email: 'interactive.safety@voltworks-demo.example',
-    displayName: 'DEMO Interactive Safety Officer — VoltWorks',
+    displayName: 'DEMO Interactive Safety Officer -- VoltWorks',
     role: 'SAFETY_OFFICER',
     passwordEnvVar: 'DEMO_SAFETY_OFFICER_PASSWORD',
   },
@@ -497,7 +497,7 @@ async function runCli(): Promise<void> {
       passwordsByEnvVar,
     });
 
-    // Never log passwords — report non-sensitive identities and actions only
+    // Never log passwords -- report non-sensitive identities and actions only
     logger.info('Interactive DEMO user bootstrap completed.', {
       organizationId: result.organizationId,
       organizationSlug: result.organizationSlug,

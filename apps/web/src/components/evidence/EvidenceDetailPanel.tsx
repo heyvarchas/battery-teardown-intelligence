@@ -26,7 +26,7 @@ interface EvidenceDetailPanelProps {
 }
 
 function formatDate(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '--';
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? iso
@@ -183,7 +183,7 @@ export function EvidenceDetailPanel({
             <dt className="detail-term">Archived</dt>
             <dd className="detail-value">
               {evidence.archivedBy?.displayName ?? 'Manager'} ({formatDate(evidence.archivedAt)})
-              {evidence.archiveReason ? ` — ${evidence.archiveReason}` : ''}
+              {evidence.archiveReason ? ` -- ${evidence.archiveReason}` : ''}
             </dd>
           </div>
         ) : null}
@@ -310,7 +310,7 @@ export function EvidenceDetailPanel({
                     ? batteries.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.isDemo ? '[DEMO] ' : ''}
-                          {b.manufacturer} — {b.modelName}
+                          {b.manufacturer} -- {b.modelName}
                         </option>
                       ))
                     : targetType === 'TEARDOWN_SESSION'
@@ -323,7 +323,7 @@ export function EvidenceDetailPanel({
                       : incidents.map((i) => (
                           <option key={i.id} value={i.id}>
                             {i.isDemo ? '[DEMO] ' : ''}
-                            {i.incidentCode} — {i.title}
+                            {i.incidentCode} -- {i.title}
                           </option>
                         ))}
                 </select>

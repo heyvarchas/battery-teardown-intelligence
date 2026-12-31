@@ -528,7 +528,7 @@ describe('Organization & Workspace Management: Multi-Tenancy, Org-Scoped RBAC, I
   });
 
   it('strictly isolates records, downloads, analytics, and audit logs across organizations', async () => {
-    // Org B Admin lists all operational endpoints — must see ZERO of Org A's records
+    // Org B Admin lists all operational endpoints -- must see ZERO of Org A's records
     const batListB = await fetch(`${baseUrl}/api/batteries`, {
       headers: { Cookie: orgBAdminCookie },
     });

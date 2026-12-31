@@ -577,7 +577,7 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                   {(filterOpts?.procedures ?? []).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.isDemo ? '[DEMO] ' : ''}
-                      {p.code} — {p.title}
+                      {p.code} -- {p.title}
                     </option>
                   ))}
                 </select>
@@ -832,7 +832,7 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                                   {sessions.byBatteryModel.map((row) => (
                                     <tr key={row.batteryPackId}>
                                       <td>
-                                        {row.manufacturer} — {row.modelName}
+                                        {row.manufacturer} -- {row.modelName}
                                       </td>
                                       <td>{row.totalSessions}</td>
                                       <td>{row.completedSessions}</td>
@@ -1122,7 +1122,7 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
                                 {procedures.mostReferencedApprovedVersions.map((row) => (
                                   <tr key={row.procedureVersionId}>
                                     <td>
-                                      {row.procedureCode} v{row.versionNumber} —{' '}
+                                      {row.procedureCode} v{row.versionNumber} --{' '}
                                       {row.procedureTitle}
                                     </td>
                                     <td>{row.status}</td>

@@ -9,14 +9,14 @@ The repository is managed with **npm workspaces** and organized into four top-le
 | `apps/web`        | `@battery-teardown/web`    | React + TypeScript frontend bundled with Vite      |
 | `apps/api`        | `@battery-teardown/api`    | Node.js + TypeScript HTTP API built with Express   |
 | `packages/shared` | `@battery-teardown/shared` | Shared TypeScript types and Zod validation schemas |
-| `docs`            | —                          | Technical documentation and architectural notes    |
+| `docs`            | --                          | Technical documentation and architectural notes    |
 
 ## Shared Contract Layer
 
 `packages/shared` defines schemas and inferred TypeScript types consumed by both `apps/api` and `apps/web`:
 
-- `healthResponseSchema` / `HealthResponse` — Payload contract for `GET /api/health`
-- `apiErrorResponseSchema` / `ApiErrorResponse` — Standard error response envelope
+- `healthResponseSchema` / `HealthResponse` -- Payload contract for `GET /api/health`
+- `apiErrorResponseSchema` / `ApiErrorResponse` -- Standard error response envelope
 
 ## API Baseline (`apps/api`)
 

@@ -98,7 +98,7 @@ describe('Battery Catalogue API (/api/batteries) with Auth & RBAC', () => {
         Cookie: technicianCookie,
       },
       body: JSON.stringify({
-        manufacturer: 'DEMO — Unauthorized',
+        manufacturer: 'DEMO -- Unauthorized',
         modelName: 'DEMO Pack',
         isDemo: true,
       }),
@@ -131,14 +131,14 @@ describe('Battery Catalogue API (/api/batteries) with Auth & RBAC', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
       body: JSON.stringify({
-        manufacturer: 'DEMO — Meridian Mobility',
+        manufacturer: 'DEMO -- Meridian Mobility',
         modelName: 'DEMO Pack-A',
         chemistry: 'LFP (DEMO)',
         packConfiguration: 'DEMO 100S1P',
         nominalVoltageV: 320,
         capacityAh: 150,
         energyCapacityKwh: 48,
-        sourceReference: 'DEMO — Synthetic test record',
+        sourceReference: 'DEMO -- Synthetic test record',
         isDemo: true,
       }),
     });

@@ -141,13 +141,13 @@ export const DEMO_GOVERNANCE_USERS: readonly DemoGovernanceUserSpec[] = [
   {
     id: '22222222-2222-4222-8222-222222222201',
     email: 'demo.author@voltworks-demo.example',
-    displayName: 'DEMO Author — VoltWorks Documentation',
+    displayName: 'DEMO Author -- VoltWorks Documentation',
     role: 'AUTHOR',
   },
   {
     id: '22222222-2222-4222-8222-222222222202',
     email: 'demo.reviewer@voltworks-demo.example',
-    displayName: 'DEMO Reviewer — VoltWorks Governance',
+    displayName: 'DEMO Reviewer -- VoltWorks Governance',
     role: 'REVIEWER',
   },
 ];
@@ -167,7 +167,7 @@ export interface DemoBatteryPackSpec {
 
 /**
  * Coherent synthetic DEMO battery pack dataset for VoltWorks Battery Operations
- * (Bengaluru, India — battery refurbishment and recycling).
+ * (Bengaluru, India -- battery refurbishment and recycling).
  *
  * - Records ...1101 through ...1103 preserve the original 3 seeded synthetic packs
  *   without overwriting or deleting pre-existing DEMO records.
@@ -179,7 +179,7 @@ export interface DemoBatteryPackSpec {
 export const DEMO_BATTERY_PACKS: readonly DemoBatteryPackSpec[] = [
   {
     id: '11111111-1111-4111-8111-111111111101',
-    manufacturer: 'DEMO — Meridian Mobility',
+    manufacturer: 'DEMO -- Meridian Mobility',
     modelName: 'DEMO Pack-A (Synthetic Example)',
     chemistry: 'LFP (DEMO)',
     packConfiguration: 'DEMO 100S1P',
@@ -187,12 +187,12 @@ export const DEMO_BATTERY_PACKS: readonly DemoBatteryPackSpec[] = [
     capacityAh: 150,
     energyCapacityKwh: 48,
     sourceReference:
-      'DEMO — Synthetic demonstration record for catalogue testing. Not a real manufacturer specification.',
+      'DEMO -- Synthetic demonstration record for catalogue testing. Not a real manufacturer specification.',
     isDemo: true,
   },
   {
     id: '11111111-1111-4111-8111-111111111102',
-    manufacturer: 'DEMO — Northstar Cells',
+    manufacturer: 'DEMO -- Northstar Cells',
     modelName: 'DEMO Pack-B (Synthetic Example)',
     chemistry: 'NMC (DEMO)',
     packConfiguration: 'DEMO 96S2P',
@@ -200,12 +200,12 @@ export const DEMO_BATTERY_PACKS: readonly DemoBatteryPackSpec[] = [
     capacityAh: 200,
     energyCapacityKwh: 70,
     sourceReference:
-      'DEMO — Synthetic demonstration record for catalogue testing. Not a real manufacturer specification.',
+      'DEMO -- Synthetic demonstration record for catalogue testing. Not a real manufacturer specification.',
     isDemo: true,
   },
   {
     id: '11111111-1111-4111-8111-111111111103',
-    manufacturer: 'DEMO — Solaris Industrial',
+    manufacturer: 'DEMO -- Solaris Industrial',
     modelName: 'DEMO Pack-C (Partial Spec Example)',
     chemistry: null,
     packConfiguration: null,
@@ -213,12 +213,12 @@ export const DEMO_BATTERY_PACKS: readonly DemoBatteryPackSpec[] = [
     capacityAh: null,
     energyCapacityKwh: null,
     sourceReference:
-      'DEMO — Synthetic partial-record example demonstrating nullable technical specification fields.',
+      'DEMO -- Synthetic partial-record example demonstrating nullable technical specification fields.',
     isDemo: true,
   },
   {
     id: '11111111-1111-4111-8111-111111111104',
-    manufacturer: 'DEMO — Deccan E-Drive',
+    manufacturer: 'DEMO -- Deccan E-Drive',
     modelName: 'DEMO Swappable-2W 51V (Synthetic)',
     chemistry: 'LFP (DEMO)',
     packConfiguration: 'DEMO 16S2P',
@@ -226,12 +226,12 @@ export const DEMO_BATTERY_PACKS: readonly DemoBatteryPackSpec[] = [
     capacityAh: 60,
     energyCapacityKwh: 3.07,
     sourceReference:
-      'DEMO — Synthetic VoltWorks intake profile for removable two-wheeler refurbishment packs. Plausible illustrative values only; not a verified OEM specification.',
+      'DEMO -- Synthetic VoltWorks intake profile for removable two-wheeler refurbishment packs. Plausible illustrative values only; not a verified OEM specification.',
     isDemo: true,
   },
   {
     id: '11111111-1111-4111-8111-111111111105',
-    manufacturer: 'DEMO — Kaveri Fleet Systems',
+    manufacturer: 'DEMO -- Kaveri Fleet Systems',
     modelName: 'DEMO Cargo-3W 72V (Synthetic)',
     chemistry: 'NMC (DEMO)',
     packConfiguration: 'DEMO 20S4P',
@@ -239,12 +239,12 @@ export const DEMO_BATTERY_PACKS: readonly DemoBatteryPackSpec[] = [
     capacityAh: 120,
     energyCapacityKwh: 8.64,
     sourceReference:
-      'DEMO — Synthetic VoltWorks intake profile for light commercial three-wheeler fleet packs. Plausible illustrative values only; not a verified OEM specification.',
+      'DEMO -- Synthetic VoltWorks intake profile for light commercial three-wheeler fleet packs. Plausible illustrative values only; not a verified OEM specification.',
     isDemo: true,
   },
   {
     id: '11111111-1111-4111-8111-111111111106',
-    manufacturer: 'DEMO — Meridian Mobility',
+    manufacturer: 'DEMO -- Meridian Mobility',
     modelName: 'DEMO Touring-HV 400V (Synthetic)',
     chemistry: 'NCA (DEMO)',
     packConfiguration: 'DEMO 110S3P',
@@ -252,12 +252,12 @@ export const DEMO_BATTERY_PACKS: readonly DemoBatteryPackSpec[] = [
     capacityAh: 185,
     energyCapacityKwh: 73.26,
     sourceReference:
-      'DEMO — Synthetic VoltWorks intake profile for high-voltage passenger EV traction packs. Plausible illustrative values only; not a verified OEM specification.',
+      'DEMO -- Synthetic VoltWorks intake profile for high-voltage passenger EV traction packs. Plausible illustrative values only; not a verified OEM specification.',
     isDemo: true,
   },
   {
     id: '11111111-1111-4111-8111-111111111107',
-    manufacturer: 'DEMO — Sahyadri Transit Power',
+    manufacturer: 'DEMO -- Sahyadri Transit Power',
     modelName: 'DEMO TransitBus-HV 614V (Synthetic)',
     chemistry: 'LTO (DEMO)',
     packConfiguration: 'DEMO 256S2P',
@@ -265,12 +265,12 @@ export const DEMO_BATTERY_PACKS: readonly DemoBatteryPackSpec[] = [
     capacityAh: 160,
     energyCapacityKwh: 98.3,
     sourceReference:
-      'DEMO — Synthetic VoltWorks intake profile for heavy-duty transit bus fast-charge packs. Plausible illustrative values only; not a verified OEM specification.',
+      'DEMO -- Synthetic VoltWorks intake profile for heavy-duty transit bus fast-charge packs. Plausible illustrative values only; not a verified OEM specification.',
     isDemo: true,
   },
   {
     id: '11111111-1111-4111-8111-111111111108',
-    manufacturer: 'DEMO — Solaris Industrial',
+    manufacturer: 'DEMO -- Solaris Industrial',
     modelName: 'DEMO GridRack-ESS 51V (Synthetic)',
     chemistry: 'LFP (DEMO)',
     packConfiguration: 'DEMO 16S1P',
@@ -278,7 +278,7 @@ export const DEMO_BATTERY_PACKS: readonly DemoBatteryPackSpec[] = [
     capacityAh: 280,
     energyCapacityKwh: 14.34,
     sourceReference:
-      'DEMO — Synthetic VoltWorks intake profile for stationary telecom and energy-storage rack modules. Plausible illustrative values only; not a verified OEM specification.',
+      'DEMO -- Synthetic VoltWorks intake profile for stationary telecom and energy-storage rack modules. Plausible illustrative values only; not a verified OEM specification.',
     isDemo: true,
   },
 ];
@@ -310,7 +310,7 @@ export interface DemoProcedureSpec {
  * Five synthetic governance & administrative documentation procedures for
  * VoltWorks Battery Operations (Phase D2).
  *
- * - Strictly administrative and documentation templates — NOT physical battery
+ * - Strictly administrative and documentation templates -- NOT physical battery
  *   disassembly or dismantling instructions.
  * - Explicitly marked isDemo = true, contentOrigin = 'DEMO_SYNTHETIC', isAiGenerated = false.
  * - Lifecycle distribution across the 5 procedures:
@@ -323,11 +323,11 @@ export interface DemoProcedureSpec {
 export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
   {
     code: 'PROC-VW-001',
-    title: 'DEMO — Battery Intake Documentation',
+    title: 'DEMO -- Battery Intake Documentation',
     summary:
       'Synthetic DEMO administrative template for recording consignment receipt, intake metadata, and custody handover forms at VoltWorks Battery Operations.',
     batteryPackId: '11111111-1111-4111-8111-111111111101',
-    batteryModelLabel: 'DEMO — Meridian Mobility / DEMO Pack-A (Synthetic Example)',
+    batteryModelLabel: 'DEMO -- Meridian Mobility / DEMO Pack-A (Synthetic Example)',
     isDemo: true,
     expectedLatestStatus: 'APPROVED',
     versions: [
@@ -338,7 +338,7 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
         steps: [
           {
             stepNumber: 1,
-            title: 'DEMO Step 1 — Log Consignment Receipt',
+            title: 'DEMO Step 1 -- Log Consignment Receipt',
             description:
               'Record the consignment reference number, receipt timestamp, originating dispatch code, and pack count in the VoltWorks intake register.',
             safetyNote:
@@ -346,14 +346,14 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
           },
           {
             stepNumber: 2,
-            title: 'DEMO Step 2 — Verify Intake Paperwork Completeness',
+            title: 'DEMO Step 2 -- Verify Intake Paperwork Completeness',
             description:
               'Confirm the shipping manifest and chain-of-custody transfer slip match the catalogue entry before assigning a VoltWorks intake dossier ID.',
             safetyNote: null,
           },
           {
             stepNumber: 3,
-            title: 'DEMO Step 3 — Update Intake Record Status',
+            title: 'DEMO Step 3 -- Update Intake Record Status',
             description:
               'Set the intake dossier status to Logged and notify the scheduling supervisor that administrative documentation is ready for review.',
             safetyNote: null,
@@ -381,7 +381,7 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
         steps: [
           {
             stepNumber: 1,
-            title: 'DEMO Step 1 — Log Consignment Receipt',
+            title: 'DEMO Step 1 -- Log Consignment Receipt',
             description:
               'Record the consignment reference number, receipt timestamp, originating dispatch code, and pack count in the VoltWorks intake register.',
             safetyNote:
@@ -389,21 +389,21 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
           },
           {
             stepNumber: 2,
-            title: 'DEMO Step 2 — Verify Intake Paperwork Completeness',
+            title: 'DEMO Step 2 -- Verify Intake Paperwork Completeness',
             description:
               'Confirm the shipping manifest and chain-of-custody transfer slip match the catalogue entry before assigning a VoltWorks intake dossier ID.',
             safetyNote: null,
           },
           {
             stepNumber: 3,
-            title: 'DEMO Step 3 — Flag Documentation Exceptions',
+            title: 'DEMO Step 3 -- Flag Documentation Exceptions',
             description:
               'If any required consignment identifier or reference document is absent, record a documentation exception note and route the dossier for supervisor review before scheduling.',
             safetyNote: null,
           },
           {
             stepNumber: 4,
-            title: 'DEMO Step 4 — Finalize Intake Dossier Sign-Off',
+            title: 'DEMO Step 4 -- Finalize Intake Dossier Sign-Off',
             description:
               'Confirm all mandatory intake register fields are complete, record operator initials and timestamp, and release the dossier for downstream scheduling.',
             safetyNote: null,
@@ -427,11 +427,11 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
   },
   {
     code: 'PROC-VW-002',
-    title: 'DEMO — Visual Inspection Record',
+    title: 'DEMO -- Visual Inspection Record',
     summary:
       'Synthetic DEMO template for completing standardized non-intrusive visual inspection records and condition-code classifications for received battery packs.',
     batteryPackId: '11111111-1111-4111-8111-111111111104',
-    batteryModelLabel: 'DEMO — Deccan E-Drive / DEMO Swappable-2W 51V (Synthetic)',
+    batteryModelLabel: 'DEMO -- Deccan E-Drive / DEMO Swappable-2W 51V (Synthetic)',
     isDemo: true,
     expectedLatestStatus: 'APPROVED',
     versions: [
@@ -442,7 +442,7 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
         steps: [
           {
             stepNumber: 1,
-            title: 'DEMO Step 1 — Open Visual Inspection Record',
+            title: 'DEMO Step 1 -- Open Visual Inspection Record',
             description:
               'Create a dated inspection record linked to the battery pack intake dossier ID.',
             safetyNote:
@@ -450,7 +450,7 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
           },
           {
             stepNumber: 2,
-            title: 'DEMO Step 2 — Enter Free-Text Visual Notes',
+            title: 'DEMO Step 2 -- Enter Free-Text Visual Notes',
             description:
               'Summarize general observations regarding exterior label visibility and housing condition.',
             safetyNote: null,
@@ -478,7 +478,7 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
         steps: [
           {
             stepNumber: 1,
-            title: 'DEMO Step 1 — Open Visual Inspection Record',
+            title: 'DEMO Step 1 -- Open Visual Inspection Record',
             description:
               'Create a dated visual inspection record linked to the battery pack intake dossier ID and VoltWorks catalogue entry.',
             safetyNote:
@@ -486,14 +486,14 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
           },
           {
             stepNumber: 2,
-            title: 'DEMO Step 2 — Record Standardized Condition Codes',
+            title: 'DEMO Step 2 -- Record Standardized Condition Codes',
             description:
               'Log exterior label legibility, enclosure condition summary, and documentation alignment using VoltWorks synthetic condition codes (Pass, Flagged, Escalate).',
             safetyNote: null,
           },
           {
             stepNumber: 3,
-            title: 'DEMO Step 3 — Complete Record Sign-Off',
+            title: 'DEMO Step 3 -- Complete Record Sign-Off',
             description:
               'Verify every mandatory checklist field is populated, reference any escalation ticket if flagged, and save the timestamped visual inspection record.',
             safetyNote: null,
@@ -517,11 +517,11 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
   },
   {
     code: 'PROC-VW-003',
-    title: 'DEMO — Battery Identification and Traceability',
+    title: 'DEMO -- Battery Identification and Traceability',
     summary:
       'Synthetic DEMO administrative procedure for assigning internal traceability codes and documenting partial-specification battery pack records without guessing missing values.',
     batteryPackId: '11111111-1111-4111-8111-111111111103',
-    batteryModelLabel: 'DEMO — Solaris Industrial / DEMO Pack-C (Partial Spec Example)',
+    batteryModelLabel: 'DEMO -- Solaris Industrial / DEMO Pack-C (Partial Spec Example)',
     isDemo: true,
     expectedLatestStatus: 'IN_REVIEW',
     versions: [
@@ -533,7 +533,7 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
         steps: [
           {
             stepNumber: 1,
-            title: 'DEMO Step 1 — Transcribe Existing Label Identifiers',
+            title: 'DEMO Step 1 -- Transcribe Existing Label Identifiers',
             description:
               'Check whether accompanying paperwork or pack markings include a supplier batch code or serial reference and record it verbatim in the traceability register.',
             safetyNote:
@@ -541,14 +541,14 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
           },
           {
             stepNumber: 2,
-            title: 'DEMO Step 2 — Reconcile Catalogue Specifications',
+            title: 'DEMO Step 2 -- Reconcile Catalogue Specifications',
             description:
               'Link the dossier to the corresponding VoltWorks catalogue record and leave unverified technical fields explicitly null or marked Unspecified.',
             safetyNote: null,
           },
           {
             stepNumber: 3,
-            title: 'DEMO Step 3 — Issue Internal Traceability ID',
+            title: 'DEMO Step 3 -- Issue Internal Traceability ID',
             description:
               'Assign a unique VoltWorks synthetic tracking identifier and record the cross-reference across the intake dossier for downstream audit continuity.',
             safetyNote: null,
@@ -567,11 +567,11 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
   },
   {
     code: 'PROC-VW-004',
-    title: 'DEMO — Inspection Evidence Capture',
+    title: 'DEMO -- Inspection Evidence Capture',
     summary:
       'Synthetic DEMO draft standard defining file naming conventions, metadata indexing, and relational evidence association for inspection records.',
     batteryPackId: '11111111-1111-4111-8111-111111111105',
-    batteryModelLabel: 'DEMO — Kaveri Fleet Systems / DEMO Cargo-3W 72V (Synthetic)',
+    batteryModelLabel: 'DEMO -- Kaveri Fleet Systems / DEMO Cargo-3W 72V (Synthetic)',
     isDemo: true,
     expectedLatestStatus: 'DRAFT',
     versions: [
@@ -582,7 +582,7 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
         steps: [
           {
             stepNumber: 1,
-            title: 'DEMO Step 1 — Prepare Evidence Metadata',
+            title: 'DEMO Step 1 -- Prepare Evidence Metadata',
             description:
               'Record the evidence category, capture date, and target battery pack or session identifier prior to uploading files.',
             safetyNote:
@@ -590,14 +590,14 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
           },
           {
             stepNumber: 2,
-            title: 'DEMO Step 2 — Apply Standardized Naming Format',
+            title: 'DEMO Step 2 -- Apply Standardized Naming Format',
             description:
               'Name digital inspection attachments using the synthetic pattern VW-DEMO-<PACK>-<YYYYMMDD>-<SEQ> to maintain consistent audit sorting.',
             safetyNote: null,
           },
           {
             stepNumber: 3,
-            title: 'DEMO Step 3 — Associate Evidence Record',
+            title: 'DEMO Step 3 -- Associate Evidence Record',
             description:
               'Link the uploaded file to the target battery pack, observation, or incident entry and confirm SHA-256 checksum persistence.',
             safetyNote: null,
@@ -616,11 +616,11 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
   },
   {
     code: 'PROC-VW-005',
-    title: 'DEMO — Teardown Session Documentation',
+    title: 'DEMO -- Teardown Session Documentation',
     summary:
       'Synthetic DEMO administrative logbook template for recording session start/pause/completion timestamps, operator handovers, and observation cross-references.',
     batteryPackId: '11111111-1111-4111-8111-111111111107',
-    batteryModelLabel: 'DEMO — Sahyadri Transit Power / DEMO TransitBus-HV 614V (Synthetic)',
+    batteryModelLabel: 'DEMO -- Sahyadri Transit Power / DEMO TransitBus-HV 614V (Synthetic)',
     isDemo: true,
     expectedLatestStatus: 'REJECTED',
     versions: [
@@ -631,7 +631,7 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
         steps: [
           {
             stepNumber: 1,
-            title: 'DEMO Step 1 — Initialize Session Logbook',
+            title: 'DEMO Step 1 -- Initialize Session Logbook',
             description:
               'Verify session code, linked synthetic battery pack, and pinned approved documentation reference before logging session commencement.',
             safetyNote:
@@ -639,14 +639,14 @@ export const DEMO_PROCEDURES: readonly DemoProcedureSpec[] = [
           },
           {
             stepNumber: 2,
-            title: 'DEMO Step 2 — Record Structured Session Observations',
+            title: 'DEMO Step 2 -- Record Structured Session Observations',
             description:
               'Capture dated observation notes using platform categories whenever documentation anomalies or process deviations are identified.',
             safetyNote: null,
           },
           {
             stepNumber: 3,
-            title: 'DEMO Step 3 — Complete Session Closure Entry',
+            title: 'DEMO Step 3 -- Complete Session Closure Entry',
             description:
               'Enter an administrative completion or cancellation summary before finalizing the session record.',
             safetyNote: null,
@@ -2134,7 +2134,7 @@ export function formatSeedReport(report: SeedReport): string {
   const lines: string[] = [];
   lines.push('[seed] Demo Environment Seeding Report (Phases D1 + D2 + D3 + D4 + D5)');
   lines.push(
-    `[seed] Organization: ${report.organization.action} — "${report.organization.name}" (slug: ${report.organization.slug}, id: ${report.organization.id}, isDemo: ${report.organization.isDemo})`,
+    `[seed] Organization: ${report.organization.action} -- "${report.organization.name}" (slug: ${report.organization.slug}, id: ${report.organization.id}, isDemo: ${report.organization.isDemo})`,
   );
   if (report.organization.changedFields.length > 0) {
     lines.push(`[seed]   Changes: ${report.organization.changedFields.join('; ')}`);
@@ -2164,7 +2164,7 @@ export function formatSeedReport(report: SeedReport): string {
   lines.push('[seed] Battery Packs:');
   for (const pack of report.batteryPacks) {
     lines.push(
-      `[seed]   [${pack.action}] ${pack.id} | ${pack.manufacturer} — ${pack.modelName} (${pack.chemistry ?? 'Unspecified'}) | ${pack.details}`,
+      `[seed]   [${pack.action}] ${pack.id} | ${pack.manufacturer} -- ${pack.modelName} (${pack.chemistry ?? 'Unspecified'}) | ${pack.details}`,
     );
   }
 
