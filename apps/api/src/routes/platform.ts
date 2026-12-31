@@ -2,6 +2,8 @@ import {
   auditLogListResponseSchema,
   organizationIdParamSchema,
   organizationSummarySchema,
+  platformAddOrganizationMemberResponseSchema,
+  platformAddOrganizationMemberSchema,
   platformOrganizationListResponseSchema,
   suspendOrganizationSchema,
 } from '@battery-teardown/shared';
@@ -10,10 +12,11 @@ import { Router } from 'express';
 import { requireAuth, requirePlatformAdmin } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 import type { MetricsRegistry } from '../observability/metrics.js';
-import type { AuditRepository } from '../repositories/authRepository.js';
+import type { AuditRepository, AuthRepository } from '../repositories/authRepository.js';
 import type { OrganizationRepository } from '../repositories/organizationRepository.js';
 
 export interface PlatformRouterOptions {
+  authRepository: AuthRepository;
   organizationRepository: OrganizationRepository;
   auditRepository: AuditRepository;
   metrics?: MetricsRegistry;
@@ -22,7 +25,7 @@ export interface PlatformRouterOptions {
 
 export function createPlatformRouter(options: PlatformRouterOptions): Router {
   const router = Router();
-  const { organizationRepository, auditRepository, metrics } = options;
+  const { authRepository, organizationRepository, auditRepository, metrics } = options;
   const getNow = options.now ?? (() => new Date());
 
   // Platform administration is strictly separated from organization-level operational permissions
@@ -36,6 +39,113 @@ export function createPlatformRouter(options: PlatformRouterOptions): Router {
       total: items.length,
     });
     res.status(200).json(payload);
+  });
+
+  // Add an existing active user to an active organization with explicit org-scoped role(s).
+  // Never grants platform-admin privileges and never exposes tenant operational records.
+  router.post('/organizations/:id/members', async (req, res) => {
+    const { id } = organizationIdParamSchema.parse(req.params);
+    const input = platformAddOrganizationMemberSchema.parse(req.body);
+    const actor = req.auth!.user;
+    const now = getNow();
+
+    const organization = await organizationRepository.findById(id);
+    if (!organization) {
+      throw new AppError(404, 'NOT_FOUND', `Organization "${id}" was not found.`);
+    }
+    if (organization.status !== 'ACTIVE') {
+      throw new AppError(
+        403,
+        'ORGANIZATION_SUSPENDED',
+        'Cannot add members to a suspended organization. Reactivate the organization first.',
+      );
+    }
+
+    // Resolve existing target user strictly by userId or email (no auto-creation)
+    let targetUser: { id: string; email: string; displayName: string; isActive: boolean } | null =
+      null;
+
+    if (input.userId) {
+      const found = await authRepository.findUserById(input.userId);
+      if (found) {
+        if (input.email && found.user.email !== input.email) {
+          throw new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Provided userId and email do not refer to the same user account.',
+          );
+        }
+        targetUser = found.user;
+      }
+    } else if (input.email) {
+      const found = await authRepository.findUserByEmail(input.email);
+      if (found) {
+        targetUser = found.user;
+      }
+    }
+
+    if (!targetUser) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'No existing user account matched the identifier.');
+    }
+    if (!targetUser.isActive) {
+      throw new AppError(
+        409,
+        'USER_INACTIVE',
+        'Cannot add a deactivated user account to an organization.',
+      );
+    }
+
+    const existingMembership = await organizationRepository.findMember(id, targetUser.id);
+    if (existingMembership) {
+      throw new AppError(
+        409,
+        'MEMBER_ALREADY_EXISTS',
+        'This user is already a member of the selected organization.',
+      );
+    }
+
+    const added = await organizationRepository.addExistingUserMember({
+      organizationId: id,
+      userId: targetUser.id,
+      roles: input.roles,
+      addedByUserId: actor.id,
+      now,
+    });
+
+    if (!added) {
+      throw new AppError(
+        409,
+        'MEMBER_ALREADY_EXISTS',
+        'This user is already a member of the selected organization.',
+      );
+    }
+
+    await auditRepository.record({
+      organizationId: null,
+      actorUserId: actor.id,
+      action: 'platform.organization_member_added',
+      resourceType: 'organization_membership',
+      resourceId: added.membership.membershipId,
+      metadata: {
+        organizationId: id,
+        organizationSlug: organization.slug,
+        targetUserId: targetUser.id,
+        targetUserEmail: targetUser.email,
+        assignedRoles: added.membership.roles,
+      },
+    });
+
+    res.status(201).json(
+      platformAddOrganizationMemberResponseSchema.parse({
+        membership: added.membership,
+        organization: added.organization,
+        user: {
+          id: targetUser.id,
+          email: targetUser.email,
+          displayName: targetUser.displayName,
+        },
+      }),
+    );
   });
 
   // Suspend an organization (blocks operational access across sessions immediately)

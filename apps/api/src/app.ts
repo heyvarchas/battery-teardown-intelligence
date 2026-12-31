@@ -182,6 +182,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(
     '/api/platform',
     createPlatformRouter({
+      authRepository,
       organizationRepository,
       auditRepository,
       metrics,

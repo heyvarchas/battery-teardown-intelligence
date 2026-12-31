@@ -59,6 +59,13 @@ export interface OrganizationRepository {
   }): Promise<OrganizationSummary | null>;
   listMembers(organizationId: string): Promise<OrganizationMember[]>;
   findMember(organizationId: string, userId: string): Promise<OrganizationMember | null>;
+  addExistingUserMember(params: {
+    organizationId: string;
+    userId: string;
+    roles: Role[];
+    addedByUserId: string;
+    now: Date;
+  }): Promise<{ membership: UserOrganizationMembership; organization: OrganizationSummary } | null>;
   updateMemberRoles(params: {
     organizationId: string;
     userId: string;
@@ -345,6 +352,69 @@ export class PrismaOrganizationRepository implements OrganizationRepository {
       include: memberInclude,
     });
     return row ? mapMember(row) : null;
+  }
+
+  async addExistingUserMember(params: {
+    organizationId: string;
+    userId: string;
+    roles: Role[];
+    addedByUserId: string;
+    now: Date;
+  }): Promise<{
+    membership: UserOrganizationMembership;
+    organization: OrganizationSummary;
+  } | null> {
+    const uniqueRoles = Array.from(new Set(params.roles));
+    return prisma.$transaction(async (tx) => {
+      const existing = await tx.organizationMembership.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId: params.organizationId,
+            userId: params.userId,
+          },
+        },
+        select: { id: true },
+      });
+      if (existing) {
+        return null;
+      }
+
+      const createdMembership = await tx.organizationMembership.create({
+        data: {
+          organizationId: params.organizationId,
+          userId: params.userId,
+          status: 'ACTIVE',
+          joinedAt: params.now,
+          invitedById: params.addedByUserId,
+          createdAt: params.now,
+          roles: {
+            create: uniqueRoles.map((role) => ({
+              role: role as PrismaRole,
+              assignedBy: params.addedByUserId,
+            })),
+          },
+        },
+        include: {
+          organization: {
+            select: { id: true, name: true, slug: true, status: true, isDemo: true },
+          },
+          roles: { select: { role: true } },
+        },
+      });
+
+      const orgRow = await tx.organization.findUnique({
+        where: { id: params.organizationId },
+        include: { _count: { select: { memberships: true } } },
+      });
+      if (!orgRow) {
+        return null;
+      }
+
+      return {
+        membership: mapUserMembership(createdMembership),
+        organization: mapOrganizationSummary(orgRow),
+      };
+    });
   }
 
   async updateMemberRoles(params: {

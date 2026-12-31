@@ -4,7 +4,11 @@ import { permissionSchema, roleSchema } from './auth.js';
 import { actorSummarySchema } from './procedure.js';
 
 export const DEFAULT_DEMO_ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001';
-export const DEFAULT_DEMO_ORGANIZATION_SLUG = 'demo-workspace';
+export const DEFAULT_DEMO_ORGANIZATION_NAME = 'VoltWorks Battery Operations';
+export const DEFAULT_DEMO_ORGANIZATION_SLUG = 'voltworks-demo';
+export const DEFAULT_DEMO_ORGANIZATION_DESCRIPTION =
+  'Synthetic DEMO workspace for VoltWorks Battery Operations (battery refurbishment and recycling, Bengaluru, India). Contains synthetic demonstration records only.';
+export const LEGACY_DEMO_ORGANIZATION_SLUG = 'demo-workspace';
 
 export const ORGANIZATION_STATUSES = ['ACTIVE', 'SUSPENDED'] as const;
 export const organizationStatusSchema = z.enum(ORGANIZATION_STATUSES);
@@ -198,6 +202,37 @@ export const suspendOrganizationSchema = z
   })
   .strict();
 
+export const platformAddOrganizationMemberSchema = z
+  .object({
+    userId: z.string().uuid('User ID must be a valid UUID.').optional(),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email('Enter a valid email address.')
+      .max(255)
+      .optional(),
+    roles: z
+      .array(roleSchema)
+      .min(1, 'Assign at least one organization role.')
+      .transform((roles) => Array.from(new Set(roles))),
+  })
+  .strict()
+  .refine((data) => Boolean(data.userId || data.email), {
+    message: 'Provide either a userId or an email address for the existing user.',
+    path: ['email'],
+  });
+
+export const platformAddOrganizationMemberResponseSchema = z.object({
+  membership: userOrganizationMembershipSchema,
+  organization: organizationSummarySchema,
+  user: z.object({
+    id: z.string().uuid(),
+    email: z.string().email(),
+    displayName: z.string(),
+  }),
+});
+
 export const organizationIdParamSchema = z.object({
   id: z.string().uuid('Organization ID must be a valid UUID.'),
 });
@@ -227,3 +262,12 @@ export type UpdateOrganizationInput = z.input<typeof updateOrganizationSchema>;
 export type UpdateOrganizationData = z.output<typeof updateOrganizationSchema>;
 export type CreateOrganizationInvitationInput = z.input<typeof createOrganizationInvitationSchema>;
 export type CreateOrganizationInvitationData = z.output<typeof createOrganizationInvitationSchema>;
+export type PlatformAddOrganizationMemberInput = z.input<
+  typeof platformAddOrganizationMemberSchema
+>;
+export type PlatformAddOrganizationMemberData = z.output<
+  typeof platformAddOrganizationMemberSchema
+>;
+export type PlatformAddOrganizationMemberResponse = z.infer<
+  typeof platformAddOrganizationMemberResponseSchema
+>;

@@ -9,6 +9,7 @@ import {
   organizationMemberSchema,
   organizationMembersResponseSchema,
   organizationSummarySchema,
+  platformAddOrganizationMemberResponseSchema,
   platformOrganizationListResponseSchema,
   userOrganizationMembershipSchema,
   type AuditLogListResponse,
@@ -22,6 +23,8 @@ import {
   type OrganizationMember,
   type OrganizationMembersResponse,
   type OrganizationSummary,
+  type PlatformAddOrganizationMemberInput,
+  type PlatformAddOrganizationMemberResponse,
   type PlatformOrganizationListResponse,
   type Role,
   type UpdateOrganizationInput,
@@ -224,6 +227,20 @@ export async function listPlatformOrganizations(
     signal,
   });
   return platformOrganizationListResponseSchema.parse(data);
+}
+
+export async function addPlatformOrganizationMember(
+  organizationId: string,
+  input: PlatformAddOrganizationMemberInput,
+): Promise<PlatformAddOrganizationMemberResponse> {
+  const data = await requestJson<unknown>(
+    `/api/platform/organizations/${encodeURIComponent(organizationId)}/members`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+  return platformAddOrganizationMemberResponseSchema.parse(data);
 }
 
 export async function suspendPlatformOrganization(

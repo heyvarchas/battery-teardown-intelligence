@@ -1,5 +1,7 @@
 import {
+  DEFAULT_DEMO_ORGANIZATION_DESCRIPTION,
   DEFAULT_DEMO_ORGANIZATION_ID,
+  DEFAULT_DEMO_ORGANIZATION_NAME,
   DEFAULT_DEMO_ORGANIZATION_SLUG,
   getEffectivePermissions,
   type AuditLogEntry,
@@ -202,9 +204,9 @@ export class PrismaAuthRepository implements AuthRepository {
       update: {},
       create: {
         id: DEFAULT_DEMO_ORGANIZATION_ID,
-        name: 'DEMO — Default Workspace',
+        name: DEFAULT_DEMO_ORGANIZATION_NAME,
         slug: DEFAULT_DEMO_ORGANIZATION_SLUG,
-        description: 'Initial synthetic demonstration workspace.',
+        description: DEFAULT_DEMO_ORGANIZATION_DESCRIPTION,
         status: 'ACTIVE',
         isDemo: true,
       },

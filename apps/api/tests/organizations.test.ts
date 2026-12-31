@@ -21,6 +21,7 @@ import {
   type OrganizationListResponse,
   type OrganizationMembersResponse,
   type OrganizationSummary,
+  type PlatformAddOrganizationMemberResponse,
   type PlatformOrganizationListResponse,
   type ProcedureDetail,
   type SessionObservation,
@@ -1071,5 +1072,268 @@ describe('Organization & Workspace Management: Multi-Tenancy, Org-Scoped RBAC, I
     });
     assert.equal(updateOrgA.status, 200);
     assert.equal(((await updateOrgA.json()) as OrganizationSummary).name, 'Alpha Lab Updated');
+  });
+
+  it('allows Platform Admins to safely add an existing user to an active organization with auditing and strict isolation', async () => {
+    // 1. Unauthenticated caller -> 401
+    const unauthRes = await fetch(`${baseUrl}/api/platform/organizations/${orgAId}/members`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'platform.admin@example.com', roles: ['ADMINISTRATOR'] }),
+    });
+    assert.equal(unauthRes.status, 401);
+
+    // 2. Non-platform Organization Administrator -> 403 PLATFORM_ADMIN_REQUIRED
+    const nonPlatformRes = await fetch(`${baseUrl}/api/platform/organizations/${orgBId}/members`, {
+      method: 'POST',
+      headers: { Cookie: orgAAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alice.org-a@example.com', roles: ['ADMINISTRATOR'] }),
+    });
+    assert.equal(nonPlatformRes.status, 403);
+    assert.equal(
+      ((await nonPlatformRes.json()) as { error: { code: string } }).error.code,
+      'PLATFORM_ADMIN_REQUIRED',
+    );
+
+    // 3. Invalid roles, empty roles, missing identifier, and unknown fields (e.g. isPlatformAdmin) -> 400
+    const invalidRoleRes = await fetch(`${baseUrl}/api/platform/organizations/${orgAId}/members`, {
+      method: 'POST',
+      headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'bob.org-b@example.com', roles: ['PLATFORM_SUPERADMIN'] }),
+    });
+    assert.equal(invalidRoleRes.status, 400);
+
+    const emptyRolesRes = await fetch(`${baseUrl}/api/platform/organizations/${orgAId}/members`, {
+      method: 'POST',
+      headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'bob.org-b@example.com', roles: [] }),
+    });
+    assert.equal(emptyRolesRes.status, 400);
+
+    const extraFieldRes = await fetch(`${baseUrl}/api/platform/organizations/${orgAId}/members`, {
+      method: 'POST',
+      headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'bob.org-b@example.com',
+        roles: ['ADMINISTRATOR'],
+        isPlatformAdmin: true,
+      }),
+    });
+    assert.equal(extraFieldRes.status, 400);
+
+    // 4. Non-existent user -> 404 USER_NOT_FOUND
+    const missingUserRes = await fetch(`${baseUrl}/api/platform/organizations/${orgAId}/members`, {
+      method: 'POST',
+      headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'does.not.exist@example.com', roles: ['TECHNICIAN'] }),
+    });
+    assert.equal(missingUserRes.status, 404);
+    assert.equal(
+      ((await missingUserRes.json()) as { error: { code: string } }).error.code,
+      'USER_NOT_FOUND',
+    );
+
+    // 5. Suspended organization rejects adding members -> 403 ORGANIZATION_SUSPENDED
+    const suspendForTest = await fetch(`${baseUrl}/api/platform/organizations/${orgBId}/suspend`, {
+      method: 'POST',
+      headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'Testing suspended org member rejection' }),
+    });
+    assert.equal(suspendForTest.status, 200);
+
+    const addToSuspendedRes = await fetch(
+      `${baseUrl}/api/platform/organizations/${orgBId}/members`,
+      {
+        method: 'POST',
+        headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'alice.org-a@example.com', roles: ['TECHNICIAN'] }),
+      },
+    );
+    assert.equal(addToSuspendedRes.status, 403);
+    assert.equal(
+      ((await addToSuspendedRes.json()) as { error: { code: string } }).error.code,
+      'ORGANIZATION_SUSPENDED',
+    );
+
+    const reactivateAfterTest = await fetch(
+      `${baseUrl}/api/platform/organizations/${orgBId}/reactivate`,
+      {
+        method: 'POST',
+        headers: { Cookie: platformAdminCookie },
+      },
+    );
+    assert.equal(reactivateAfterTest.status, 200);
+
+    // 6. Deactivated user cannot be added -> 409 USER_INACTIVE
+    const dormantReg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'dormant.user@example.com',
+        displayName: 'Dormant User',
+        password: 'StrongPassword2026!',
+      }),
+    });
+    assert.equal(dormantReg.status, 201);
+    const dormantUser = ((await dormantReg.json()) as AuthSessionResponse).user;
+    authRepository.users.get(dormantUser.id)!.isActive = false;
+
+    const addInactiveRes = await fetch(`${baseUrl}/api/platform/organizations/${orgAId}/members`, {
+      method: 'POST',
+      headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'dormant.user@example.com', roles: ['TECHNICIAN'] }),
+    });
+    assert.equal(addInactiveRes.status, 409);
+    assert.equal(
+      ((await addInactiveRes.json()) as { error: { code: string } }).error.code,
+      'USER_INACTIVE',
+    );
+
+    // 7. Create a zero-member active organization (mirroring demo-workspace with 0 members)
+    //    and seed a battery pack in it to verify records are untouched and never leaked via platform API.
+    const orphanOrgId = '00000000-0000-4000-8000-000000000099';
+    const nowIso = new Date(clockMs).toISOString();
+    authRepository.organizations.set(orphanOrgId, {
+      id: orphanOrgId,
+      name: 'Orphaned Seeded Workspace',
+      slug: 'orphaned-seeded',
+      description: 'Contains seeded batteries with 0 members initially',
+      status: 'ACTIVE',
+      isDemo: true,
+      createdById: null,
+      suspendedAt: null,
+      suspendedById: null,
+      suspensionReason: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+    const seededBattery = await batteryRepository.create(
+      orphanOrgId,
+      {
+        manufacturer: 'DEMO CellWorks',
+        modelName: 'DW-400',
+        chemistry: 'LFP',
+        isDemo: true,
+      },
+      null,
+    );
+
+    // Before membership assignment, Platform Admin CANNOT switch into orphanOrgId
+    const preSwitchRes = await fetch(`${baseUrl}/api/organizations/switch`, {
+      method: 'POST',
+      headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organizationId: orphanOrgId }),
+    });
+    assert.equal(preSwitchRes.status, 403);
+
+    // Platform Admin adds themselves to orphanOrgId with organization-level ADMINISTRATOR role
+    const addSelfRes = await fetch(`${baseUrl}/api/platform/organizations/${orphanOrgId}/members`, {
+      method: 'POST',
+      headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'platform.admin@example.com',
+        roles: ['ADMINISTRATOR'],
+      }),
+    });
+    assert.equal(addSelfRes.status, 201);
+    const addedBody = (await addSelfRes.json()) as PlatformAddOrganizationMemberResponse;
+    assert.equal(addedBody.membership.organizationId, orphanOrgId);
+    assert.deepEqual(addedBody.membership.roles, ['ADMINISTRATOR']);
+    assert.equal(addedBody.organization.memberCount, 1);
+    assert.equal(addedBody.user.id, platformAdminId);
+    // Platform API response contains zero operational tenant data
+    const addedBodyJson = JSON.stringify(addedBody);
+    assert.ok(!addedBodyJson.includes('DEMO CellWorks'));
+    assert.ok(!addedBodyJson.includes(seededBattery.id));
+
+    // 8. Duplicate membership is rejected with 409 MEMBER_ALREADY_EXISTS
+    const dupRes = await fetch(`${baseUrl}/api/platform/organizations/${orphanOrgId}/members`, {
+      method: 'POST',
+      headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: platformAdminId,
+        roles: ['TECHNICIAN'],
+      }),
+    });
+    assert.equal(dupRes.status, 409);
+    assert.equal(
+      ((await dupRes.json()) as { error: { code: string } }).error.code,
+      'MEMBER_ALREADY_EXISTS',
+    );
+
+    // 9. Platform-level audit log records actor, target user, org, and assigned roles (and is NOT leaked to tenant audit logs)
+    const platformLogsRes = await fetch(`${baseUrl}/api/platform/audit-logs?limit=20`, {
+      headers: { Cookie: platformAdminCookie },
+    });
+    assert.equal(platformLogsRes.status, 200);
+    const platformLogs = (await platformLogsRes.json()) as AuditLogListResponse;
+    const memberAddedEvent = platformLogs.items.find(
+      (entry) =>
+        entry.action === 'platform.organization_member_added' &&
+        entry.resourceId === addedBody.membership.membershipId,
+    );
+    assert.ok(memberAddedEvent);
+    assert.equal(memberAddedEvent.organizationId, null);
+    assert.equal(memberAddedEvent.actorUserId, platformAdminId);
+    assert.equal(memberAddedEvent.metadata?.organizationId, orphanOrgId);
+    assert.equal(memberAddedEvent.metadata?.organizationSlug, 'orphaned-seeded');
+    assert.equal(memberAddedEvent.metadata?.targetUserId, platformAdminId);
+    assert.equal(memberAddedEvent.metadata?.targetUserEmail, 'platform.admin@example.com');
+    assert.deepEqual(memberAddedEvent.metadata?.assignedRoles, ['ADMINISTRATOR']);
+
+    const orgAAuditLogs = (await (
+      await fetch(`${baseUrl}/api/admin/audit-logs?limit=100`, {
+        headers: { Cookie: orgAAdminCookie },
+      })
+    ).json()) as AuditLogListResponse;
+    assert.ok(
+      !orgAAuditLogs.items.some((entry) => entry.action === 'platform.organization_member_added'),
+    );
+
+    // 10. Switching to orphanOrgId now succeeds and exposes the exact untouched seeded battery pack
+    const switchOrphanRes = await fetch(`${baseUrl}/api/organizations/switch`, {
+      method: 'POST',
+      headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organizationId: orphanOrgId }),
+    });
+    assert.equal(switchOrphanRes.status, 200);
+
+    const orphanBatteriesRes = await fetch(`${baseUrl}/api/batteries`, {
+      headers: { Cookie: platformAdminCookie },
+    });
+    assert.equal(orphanBatteriesRes.status, 200);
+    const orphanBatteries = (await orphanBatteriesRes.json()) as {
+      items: BatteryPack[];
+      total: number;
+    };
+    assert.equal(orphanBatteries.total, 1);
+    assert.equal(orphanBatteries.items[0]!.id, seededBattery.id);
+    assert.equal(orphanBatteries.items[0]!.manufacturer, 'DEMO CellWorks');
+
+    // 11. Adding a non-platform user as org ADMINISTRATOR NEVER grants isPlatformAdmin
+    const addNonPlatformUserRes = await fetch(
+      `${baseUrl}/api/platform/organizations/${orphanOrgId}/members`,
+      {
+        method: 'POST',
+        headers: { Cookie: platformAdminCookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'bob.org-b@example.com',
+          roles: ['ADMINISTRATOR'],
+        }),
+      },
+    );
+    assert.equal(addNonPlatformUserRes.status, 201);
+    assert.equal(authRepository.users.get(orgBAdminId)!.isPlatformAdmin, false);
+
+    const bobPlatformCheck = await fetch(`${baseUrl}/api/platform/organizations`, {
+      headers: { Cookie: orgBAdminCookie },
+    });
+    assert.equal(bobPlatformCheck.status, 403);
+
+    // Org A's isolated battery records remain inaccessible from orphanOrgId
+    const crossTenantCheck = await fetch(`${baseUrl}/api/batteries/${orgABatteryId}`, {
+      headers: { Cookie: platformAdminCookie },
+    });
+    assert.equal(crossTenantCheck.status, 404);
   });
 });

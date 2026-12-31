@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 
 import {
+  DEFAULT_DEMO_ORGANIZATION_DESCRIPTION,
   DEFAULT_DEMO_ORGANIZATION_ID,
+  DEFAULT_DEMO_ORGANIZATION_NAME,
   DEFAULT_DEMO_ORGANIZATION_SLUG,
   getEffectivePermissions,
   type ActorSummary,
@@ -122,9 +124,9 @@ export class InMemoryAuthRepository implements AuthRepository {
     const now = new Date().toISOString();
     this.organizations.set(DEFAULT_DEMO_ORGANIZATION_ID, {
       id: DEFAULT_DEMO_ORGANIZATION_ID,
-      name: 'DEMO — Default Workspace',
+      name: DEFAULT_DEMO_ORGANIZATION_NAME,
       slug: DEFAULT_DEMO_ORGANIZATION_SLUG,
-      description: 'Synthetic DEMO organization for local development and testing.',
+      description: DEFAULT_DEMO_ORGANIZATION_DESCRIPTION,
       status: 'ACTIVE',
       isDemo: true,
       createdById: null,
@@ -184,9 +186,9 @@ export class InMemoryAuthRepository implements AuthRepository {
       const now = new Date().toISOString();
       this.organizations.set(DEFAULT_DEMO_ORGANIZATION_ID, {
         id: DEFAULT_DEMO_ORGANIZATION_ID,
-        name: 'DEMO — Default Workspace',
+        name: DEFAULT_DEMO_ORGANIZATION_NAME,
         slug: DEFAULT_DEMO_ORGANIZATION_SLUG,
-        description: 'Synthetic DEMO organization for local development and testing.',
+        description: DEFAULT_DEMO_ORGANIZATION_DESCRIPTION,
         status: 'ACTIVE',
         isDemo: true,
         createdById: null,
@@ -547,6 +549,47 @@ export class InMemoryOrganizationRepository implements OrganizationRepository {
   async findMember(organizationId: string, userId: string): Promise<OrganizationMember | null> {
     const m = this.authRepo.getMembership(organizationId, userId);
     return m ? this.toMember(m) : null;
+  }
+
+  async addExistingUserMember(params: {
+    organizationId: string;
+    userId: string;
+    roles: Role[];
+    addedByUserId: string;
+    now: Date;
+  }): Promise<{
+    membership: UserOrganizationMembership;
+    organization: OrganizationSummary;
+  } | null> {
+    const org = this.authRepo.organizations.get(params.organizationId);
+    if (!org) return null;
+    if (this.authRepo.getMembership(params.organizationId, params.userId)) {
+      return null;
+    }
+
+    const ts = params.now.toISOString();
+    const created: StoredMembership = {
+      id: crypto.randomUUID(),
+      organizationId: params.organizationId,
+      userId: params.userId,
+      status: 'ACTIVE',
+      roles: Array.from(new Set(params.roles)),
+      joinedAt: ts,
+      invitedById: params.addedByUserId,
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    this.authRepo.memberships.set(created.id, created);
+
+    const membership = this.authRepo
+      .getUserMemberships(params.userId)
+      .find((m) => m.organizationId === params.organizationId);
+    if (!membership) return null;
+
+    return {
+      membership,
+      organization: this.toSummary(org),
+    };
   }
 
   async updateMemberRoles(params: {
