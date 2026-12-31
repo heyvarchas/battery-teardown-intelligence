@@ -1,6 +1,8 @@
 import type { ProcedureDetail, ProcedureStatus, ProcedureVersion } from '@battery-teardown/shared';
 import { useState } from 'react';
 
+import { LinkedEvidenceSection } from '../evidence/LinkedEvidenceSection';
+
 interface ProcedureDetailPanelProps {
   procedure: ProcedureDetail;
   canDraftWrite: boolean;
@@ -347,6 +349,8 @@ export function ProcedureDetailPanel({
           ) : null}
         </div>
       ) : null}
+
+      <LinkedEvidenceSection filter={{ procedureId: procedure.id }} />
     </article>
   );
 }

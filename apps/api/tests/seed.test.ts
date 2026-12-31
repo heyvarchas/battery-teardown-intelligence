@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fsp from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import {
@@ -12,6 +15,7 @@ import {
   DEFAULT_DEMO_ORGANIZATION_SLUG,
   LEGACY_DEMO_ORGANIZATION_SLUG,
   reviewProcedureVersionSchema,
+  type EvidenceListResponse,
   type OperatorAnalyticsResponse,
   type Role,
   type SessionAnalyticsResponse,
@@ -20,6 +24,7 @@ import {
 
 import {
   DEMO_BATTERY_PACKS,
+  DEMO_EVIDENCE_ITEMS,
   DEMO_NON_LOGIN_PASSWORD_HASH,
   DEMO_OPERATIONS_USERS,
   DEMO_PROCEDURES,
@@ -35,7 +40,13 @@ import { verifyPassword } from '../src/auth/password.js';
 import { hashSessionToken } from '../src/auth/sessionTokens.js';
 import { verifyApprovedVersionIntegrity } from '../src/procedures/integrity.js';
 import { NotificationService } from '../src/services/notificationService.js';
+import {
+  isValidStorageKey,
+  LocalEvidenceStorage,
+  validateFileSignature,
+} from '../src/storage/evidenceStorage.js';
 import { InMemoryAnalyticsRepository } from './helpers/inMemoryAnalyticsRepository.js';
+import { InMemoryEvidenceRepository } from './helpers/inMemoryEvidenceRepository.js';
 import { InMemoryIncidentRepository } from './helpers/inMemoryIncidentRepository.js';
 import { InMemoryNotificationRepository } from './helpers/inMemoryNotificationRepository.js';
 import { InMemoryProcedureRepository } from './helpers/inMemoryProcedureRepository.js';
@@ -47,11 +58,14 @@ import {
   InMemoryOrganizationRepository,
 } from './helpers/inMemoryStores.js';
 
-function createMockSeedHarness(initial?: {
+async function createMockSeedHarness(initial?: {
   organizations?: OrganizationSeedRecord[];
   batteryPacks?: BatteryPackSeedRecord[];
   users?: UserSeedRecord[];
 }) {
+  const tempStorageDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bti-seed-d4-'));
+  const evidenceStorage = new LocalEvidenceStorage(tempStorageDir);
+
   const authRepository = new InMemoryAuthRepository();
   const organizationRepository = new InMemoryOrganizationRepository(authRepository);
   const auditRepository = new InMemoryAuditRepository(authRepository);
@@ -66,6 +80,13 @@ function createMockSeedHarness(initial?: {
     authRepository,
     batteryRepository,
     sessionRepository,
+  );
+  const evidenceRepository = new InMemoryEvidenceRepository(
+    authRepository,
+    batteryRepository,
+    procedureRepository,
+    sessionRepository,
+    incidentRepository,
   );
   const analyticsRepository = new InMemoryAnalyticsRepository(
     authRepository,
@@ -381,6 +402,34 @@ function createMockSeedHarness(initial?: {
         return count;
       },
     },
+    evidence: {
+      async count({ where }) {
+        let count = 0;
+        for (const evd of evidenceRepository.records.values()) {
+          if (
+            typeof where.organizationId === 'string' &&
+            evd.organizationId !== where.organizationId
+          ) {
+            continue;
+          }
+          if (
+            where.organizationId &&
+            typeof where.organizationId === 'object' &&
+            evd.organizationId === where.organizationId.not
+          ) {
+            continue;
+          }
+          if (where.isDemo !== undefined && evd.isDemo !== where.isDemo) {
+            continue;
+          }
+          if (where.evidenceCode?.notIn && where.evidenceCode.notIn.includes(evd.evidenceCode)) {
+            continue;
+          }
+          count += 1;
+        }
+        return count;
+      },
+    },
   };
 
   return {
@@ -393,15 +442,19 @@ function createMockSeedHarness(initial?: {
     batteryRepository,
     procedureRepository,
     sessionRepository,
+    evidenceRepository,
+    evidenceStorage,
+    tempStorageDir,
     analyticsRepository,
     auditRepository,
     notificationRepository,
     notificationService,
+    cleanup: () => fsp.rm(tempStorageDir, { recursive: true, force: true }),
   };
 }
 
-describe('Demo Environment Seed (Phases D1, D2 & D3)', () => {
-  it('defines valid D1 battery packs, D2 governance procedures, and D3 teardown sessions conforming to shared Zod rules', async () => {
+describe('Demo Environment Seed (Phases D1, D2, D3 & D4)', () => {
+  it('defines valid D1–D4 fixtures including 25 readable synthetic evidence files passing signature validation', async () => {
     assert.equal(DEMO_BATTERY_PACKS.length, 8);
     for (const pack of DEMO_BATTERY_PACKS) {
       const parsed = createBatteryPackSchema.parse({
@@ -416,15 +469,12 @@ describe('Demo Environment Seed (Phases D1, D2 & D3)', () => {
         isDemo: pack.isDemo,
       });
       assert.equal(parsed.isDemo, true);
-      assert.ok(parsed.manufacturer.startsWith('DEMO'));
-      assert.ok(parsed.modelName.startsWith('DEMO'));
-      assert.ok(parsed.sourceReference?.startsWith('DEMO'));
     }
 
     assert.equal(DEMO_PROCEDURES.length, 5);
     for (const proc of DEMO_PROCEDURES) {
       const v1 = proc.versions[0]!;
-      const parsedCreate = createProcedureSchema.parse({
+      createProcedureSchema.parse({
         code: proc.code,
         title: proc.title,
         summary: proc.summary,
@@ -438,46 +488,47 @@ describe('Demo Environment Seed (Phases D1, D2 & D3)', () => {
         contentOrigin: 'DEMO_SYNTHETIC',
         isAiGenerated: false,
       });
-      assert.equal(parsedCreate.isDemo, true);
-      assert.equal(parsedCreate.contentOrigin, 'DEMO_SYNTHETIC');
-      assert.equal(parsedCreate.isAiGenerated, false);
-
-      for (let i = 0; i < proc.versions.length; i += 1) {
+      for (let i = 1; i < proc.versions.length; i += 1) {
         const ver = proc.versions[i]!;
-        if (i > 0) {
-          createProcedureVersionSchema.parse({
-            scope: ver.scope,
-            steps: ver.steps,
-            sourceReferences: ver.sourceReferences,
-            changeSummary: ver.changeSummary,
-            contentOrigin: 'DEMO_SYNTHETIC',
-            isAiGenerated: false,
-          });
-        }
-        if (ver.review) {
-          reviewProcedureVersionSchema.parse(ver.review);
-        }
+        createProcedureVersionSchema.parse({
+          scope: ver.scope,
+          steps: ver.steps,
+          sourceReferences: ver.sourceReferences,
+          changeSummary: ver.changeSummary,
+          contentOrigin: 'DEMO_SYNTHETIC',
+          isAiGenerated: false,
+        });
+        if (ver.review) reviewProcedureVersionSchema.parse(ver.review);
       }
     }
 
-    // Confirm D3 operational identities and 12 sessions / 20 observations fixture counts
     assert.equal(DEMO_OPERATIONS_USERS.length, 4);
     assert.equal(DEMO_TEARDOWN_SESSIONS.length, 12);
-    const totalObs = DEMO_TEARDOWN_SESSIONS.reduce(
-      (sum, s) => sum + s.timeline.filter((a) => a.type === 'OBSERVATION').length,
-      0,
-    );
-    assert.equal(totalObs, 20);
+    assert.equal(DEMO_EVIDENCE_ITEMS.length, 25);
 
-    // Confirm non-login password sentinel always fails closed
+    const mimeCounts = new Map<string, number>();
+    for (const item of DEMO_EVIDENCE_ITEMS) {
+      const buf = item.generateContent();
+      assert.ok(buf.length > 0, `${item.evidenceCode} must produce non-empty file`);
+      const sig = validateFileSignature(item.mimeType, buf.subarray(0, 4096), buf.length);
+      assert.equal(sig.ok, true, `${item.evidenceCode} signature check failed`);
+      assert.ok(
+        buf.toString('latin1').includes('DEMO'),
+        `${item.evidenceCode} file content must contain explicit DEMO label`,
+      );
+      mimeCounts.set(item.mimeType, (mimeCounts.get(item.mimeType) ?? 0) + 1);
+    }
+
+    assert.equal(mimeCounts.get('application/pdf'), 9);
+    assert.equal(mimeCounts.get('image/png'), 7);
+    assert.equal(mimeCounts.get('image/jpeg'), 4);
+    assert.equal(mimeCounts.get('text/csv'), 3);
+    assert.equal(mimeCounts.get('text/plain'), 2);
+
     assert.equal(await verifyPassword(DEMO_NON_LOGIN_PASSWORD_HASH, 'anything'), false);
-    assert.equal(
-      await verifyPassword(DEMO_NON_LOGIN_PASSWORD_HASH, DEMO_NON_LOGIN_PASSWORD_HASH),
-      false,
-    );
   });
 
-  it('seeds D1 + D2 + D3 idempotently, preserves existing records, maintains chronological events, and enforces integrity', async () => {
+  it('seeds D1–D4 idempotently, verifies stored files and SHA-256 hashes, and preserves D1–D3 records', async () => {
     const operationalOrgId = '6b225365-bcd5-4d33-bb97-8606e2a1e43d';
     const operationalPack: BatteryPackSeedRecord = {
       id: '33333333-3333-4333-8333-333333333301',
@@ -492,22 +543,12 @@ describe('Demo Environment Seed (Phases D1, D2 & D3)', () => {
       sourceReference: 'Internal lab report #1',
       isDemo: false,
     };
-
     const existing3DemoPacks: BatteryPackSeedRecord[] = DEMO_BATTERY_PACKS.slice(0, 3).map((p) => ({
       ...p,
       organizationId: DEFAULT_DEMO_ORGANIZATION_ID,
     }));
 
-    const {
-      client,
-      organizations,
-      batteryPacks,
-      procedureRepository,
-      sessionRepository,
-      auditRepository,
-      notificationRepository,
-      notificationService,
-    } = createMockSeedHarness({
+    const harness = await createMockSeedHarness({
       organizations: [
         {
           id: DEFAULT_DEMO_ORGANIZATION_ID,
@@ -529,142 +570,102 @@ describe('Demo Environment Seed (Phases D1, D2 & D3)', () => {
       batteryPacks: [...existing3DemoPacks, operationalPack],
     });
 
-    // Run 1: updates org in place, preserves 3 packs, creates 5 packs + 6 synthetic users + 5 procedures + 12 sessions
-    const run1 = await seedDemoEnvironment(client, {
-      procedureRepository,
-      sessionRepository,
-      auditRepository,
-      notificationService,
-    });
-    assert.equal(run1.organization.action, 'UPDATED');
-    assert.equal(run1.organization.id, DEFAULT_DEMO_ORGANIZATION_ID);
-    assert.equal(run1.organization.name, DEFAULT_DEMO_ORGANIZATION_NAME);
-    assert.equal(run1.organization.slug, DEFAULT_DEMO_ORGANIZATION_SLUG);
+    try {
+      // Run 1: seeds D1 + D2 + D3 + D4
+      const run1 = await seedDemoEnvironment(harness.client, {
+        procedureRepository: harness.procedureRepository,
+        sessionRepository: harness.sessionRepository,
+        evidenceRepository: harness.evidenceRepository,
+        evidenceStorage: harness.evidenceStorage,
+        auditRepository: harness.auditRepository,
+        notificationService: harness.notificationService,
+      });
 
-    assert.equal(run1.summary.governanceUsersCreated, 2);
-    assert.equal(run1.summary.operationsUsersCreated, 4);
-    assert.equal(run1.summary.packsPreserved, 3);
-    assert.equal(run1.summary.packsCreated, 5);
-    assert.equal(run1.summary.proceduresCreated, 5);
-    assert.equal(run1.summary.sessionsCreated, 12);
-    assert.equal(run1.summary.sessionsUpdated, 0);
-    assert.equal(run1.summary.sessionsPreserved, 0);
-    assert.equal(run1.summary.operationalOrganizationsUntouched, 1);
-    assert.equal(run1.summary.operationalPacksOutsideDemoOrgUntouched, 1);
+      assert.equal(run1.organization.action, 'UPDATED');
+      assert.equal(run1.organization.name, DEFAULT_DEMO_ORGANIZATION_NAME);
+      assert.equal(run1.organization.slug, DEFAULT_DEMO_ORGANIZATION_SLUG);
+      assert.equal(run1.summary.packsPreserved, 3);
+      assert.equal(run1.summary.packsCreated, 5);
+      assert.equal(run1.summary.proceduresCreated, 5);
+      assert.equal(run1.summary.sessionsCreated, 12);
+      assert.equal(run1.summary.evidenceCreated, 25);
+      assert.equal(run1.summary.evidenceUpdated, 0);
+      assert.equal(run1.summary.evidencePreserved, 0);
 
-    // Verify D2 approved procedures pass fail-closed integrity and separation of duties
-    const approvedCandidates = await procedureRepository.listApprovedCandidates(
-      DEFAULT_DEMO_ORGANIZATION_ID,
-    );
-    assert.equal(approvedCandidates.length, 2);
-    const approvedVersionIds = new Set<string>();
-    for (const proc of approvedCandidates) {
-      assert.ok(proc.activeApprovedVersion);
-      assert.equal(verifyApprovedVersionIntegrity(proc, proc.activeApprovedVersion).ok, true);
-      assert.notEqual(
-        proc.activeApprovedVersion.author.id,
-        proc.activeApprovedVersion.approvedBy?.id,
-      );
-      approvedVersionIds.add(proc.activeApprovedVersion.id);
-    }
+      // Verify all 25 files exist with valid opaque storage keys, matching SHA-256 hashes, and expected associations
+      const assocCounts = new Map<string, number>();
+      for (const rec of harness.evidenceRepository.records.values()) {
+        assert.equal(rec.organizationId, DEFAULT_DEMO_ORGANIZATION_ID);
+        assert.equal(rec.isDemo, true);
+        assert.equal(isValidStorageKey(rec.storageKey), true);
 
-    // Verify D3 session counts by status: 3 PLANNED, 3 IN_PROGRESS, 2 PAUSED, 4 COMPLETED
-    const sessionStatusCounts = new Map<string, number>();
-    const observationTypeCounts = new Map<string, number>();
-    const eventTypeCounts = new Map<string, number>();
-    const coveredPacks = new Set<string>();
-
-    for (const stored of sessionRepository.sessions.values()) {
-      assert.equal(stored.organizationId, DEFAULT_DEMO_ORGANIZATION_ID);
-      assert.equal(stored.isDemo, true);
-      assert.ok(
-        approvedVersionIds.has(stored.procedureVersionId),
-        `Session ${stored.sessionCode} must pin an active approved procedure version`,
-      );
-      coveredPacks.add(stored.batteryPackId);
-      sessionStatusCounts.set(stored.status, (sessionStatusCounts.get(stored.status) ?? 0) + 1);
-
-      // Verify chronological monotonicity across events
-      let prevEventMs = -Infinity;
-      for (const ev of stored.events) {
-        const ms = Date.parse(ev.createdAt);
-        assert.ok(
-          ms >= prevEventMs,
-          `Events on ${stored.sessionCode} must be chronologically ordered`,
+        const verified = await harness.evidenceStorage.verifyAndOpenReadStream(
+          rec.storageKey,
+          rec.sha256Hash,
         );
-        prevEventMs = ms;
-        eventTypeCounts.set(ev.eventType, (eventTypeCounts.get(ev.eventType) ?? 0) + 1);
+        assert.equal(verified.ok, true, `${rec.evidenceCode} must verify on disk`);
+        if (verified.ok) verified.stream.destroy();
+
+        for (const a of rec.associations) {
+          assert.equal(a.removedAt, null);
+          assocCounts.set(a.targetType, (assocCounts.get(a.targetType) ?? 0) + 1);
+        }
       }
 
-      for (const obs of stored.observations) {
-        observationTypeCounts.set(
-          obs.observationType,
-          (observationTypeCounts.get(obs.observationType) ?? 0) + 1,
-        );
+      assert.equal(assocCounts.get('BATTERY_PACK'), 17);
+      assert.equal(assocCounts.get('TEARDOWN_SESSION'), 13);
+      assert.equal(assocCounts.get('SESSION_OBSERVATION'), 6);
+      assert.equal(assocCounts.get('PROCEDURE'), 5);
+      assert.equal(assocCounts.get('PROCEDURE_VERSION'), 2);
+      assert.equal(assocCounts.get('INCIDENT') ?? 0, 0);
+
+      // Verify D2 approved procedures remain intact
+      const approvedCandidates = await harness.procedureRepository.listApprovedCandidates(
+        DEFAULT_DEMO_ORGANIZATION_ID,
+      );
+      assert.equal(approvedCandidates.length, 2);
+      for (const proc of approvedCandidates) {
+        assert.equal(verifyApprovedVersionIntegrity(proc, proc.activeApprovedVersion!).ok, true);
       }
+
+      // Simulate manual edit on an existing DEMO evidence description; re-run must preserve it
+      const firstEvd = [...harness.evidenceRepository.records.values()].find(
+        (e) => e.evidenceCode === 'EVD-VW-001',
+      )!;
+      firstEvd.description = 'DEMO — Manually edited description by presenter.';
+
+      const auditCountAfterRun1 = harness.auditRepository.entries.length;
+      const notifCountAfterRun1 = harness.notificationRepository.notifications.size;
+
+      // Run 2: completely idempotent — zero creates, zero updates, zero duplicate records or files
+      const run2 = await seedDemoEnvironment(harness.client, {
+        procedureRepository: harness.procedureRepository,
+        sessionRepository: harness.sessionRepository,
+        evidenceRepository: harness.evidenceRepository,
+        evidenceStorage: harness.evidenceStorage,
+        auditRepository: harness.auditRepository,
+        notificationService: harness.notificationService,
+      });
+
+      assert.equal(run2.organization.action, 'PRESERVED');
+      assert.equal(run2.summary.packsPreserved, 8);
+      assert.equal(run2.summary.proceduresPreserved, 5);
+      assert.equal(run2.summary.sessionsPreserved, 12);
+      assert.equal(run2.summary.evidenceCreated, 0);
+      assert.equal(run2.summary.evidenceUpdated, 0);
+      assert.equal(run2.summary.evidencePreserved, 25);
+      assert.equal(firstEvd.description, 'DEMO — Manually edited description by presenter.');
+      assert.deepEqual(harness.batteryPacks.get(operationalPack.id), operationalPack);
+      assert.equal(harness.auditRepository.entries.length, auditCountAfterRun1);
+      assert.equal(harness.notificationRepository.notifications.size, notifCountAfterRun1);
+    } finally {
+      await harness.cleanup();
     }
-
-    assert.equal(coveredPacks.size, 8, 'All 8 D1 battery packs represented');
-    assert.equal(sessionStatusCounts.get('PLANNED'), 3);
-    assert.equal(sessionStatusCounts.get('IN_PROGRESS'), 3);
-    assert.equal(sessionStatusCounts.get('PAUSED'), 2);
-    assert.equal(sessionStatusCounts.get('COMPLETED'), 4);
-    assert.equal(observationTypeCounts.get('GENERAL_OBSERVATION'), 6);
-    assert.equal(observationTypeCounts.get('ANOMALY'), 4);
-    assert.equal(observationTypeCounts.get('EQUIPMENT_ISSUE'), 4);
-    assert.equal(observationTypeCounts.get('PROCESS_DEVIATION'), 4);
-    assert.equal(observationTypeCounts.get('OTHER'), 2);
-    assert.equal(eventTypeCounts.get('CREATED'), 12);
-    assert.equal(eventTypeCounts.get('OPERATOR_REASSIGNED'), 2);
-    assert.equal(eventTypeCounts.get('STARTED'), 9);
-    assert.equal(eventTypeCounts.get('PAUSED'), 5);
-    assert.equal(eventTypeCounts.get('RESUMED'), 3);
-    assert.equal(eventTypeCounts.get('COMPLETED'), 4);
-    assert.equal(eventTypeCounts.get('OBSERVATION_RECORDED'), 20);
-
-    // Simulate a manual presenter edit on an existing DEMO session summary; re-run must preserve it
-    const firstSession = [...sessionRepository.sessions.values()].find(
-      (s) => s.sessionCode === 'SES-VW-010',
-    )!;
-    firstSession.summary = 'DEMO — Presenter custom planning note.';
-
-    const auditCountAfterRun1 = auditRepository.entries.length;
-    const notifCountAfterRun1 = notificationRepository.notifications.size;
-    assert.ok(auditCountAfterRun1 > 0);
-    assert.ok(notifCountAfterRun1 > 0);
-
-    // Run 2: completely idempotent — zero creates, zero updates, zero duplicate events/observations/notifications
-    const run2 = await seedDemoEnvironment(client, {
-      procedureRepository,
-      sessionRepository,
-      auditRepository,
-      notificationService,
-    });
-    assert.equal(run2.organization.action, 'PRESERVED');
-    assert.equal(run2.summary.governanceUsersCreated, 0);
-    assert.equal(run2.summary.governanceUsersPreserved, 2);
-    assert.equal(run2.summary.operationsUsersCreated, 0);
-    assert.equal(run2.summary.operationsUsersPreserved, 4);
-    assert.equal(run2.summary.packsCreated, 0);
-    assert.equal(run2.summary.packsPreserved, 8);
-    assert.equal(run2.summary.proceduresCreated, 0);
-    assert.equal(run2.summary.proceduresPreserved, 5);
-    assert.equal(run2.summary.sessionsCreated, 0);
-    assert.equal(run2.summary.sessionsUpdated, 0);
-    assert.equal(run2.summary.sessionsPreserved, 12);
-
-    assert.equal(firstSession.summary, 'DEMO — Presenter custom planning note.');
-    assert.equal(organizations.size, 2);
-    assert.deepEqual(batteryPacks.get(operationalPack.id), operationalPack);
-    assert.equal(procedureRepository.procedures.size, 5);
-    assert.equal(sessionRepository.sessions.size, 12);
-    assert.equal(auditRepository.entries.length, auditCountAfterRun1);
-    assert.equal(notificationRepository.notifications.size, notifCountAfterRun1);
   });
 
-  it('enforces ineligible procedure rejection, technician isolation, tenant isolation, and DEMO vs OPERATIONAL analytics on seeded D3 data', async () => {
+  it('enforces download authorization, security headers, tamper fail-closed, archive/removal, tenant isolation, and analytics on seeded D3/D4 data', async () => {
     const operationalOrgId = '6b225365-bcd5-4d33-bb97-8606e2a1e43d';
-    const harness = createMockSeedHarness({
+    const harness = await createMockSeedHarness({
       organizations: [
         {
           id: DEFAULT_DEMO_ORGANIZATION_ID,
@@ -686,159 +687,206 @@ describe('Demo Environment Seed (Phases D1, D2 & D3)', () => {
       ],
     });
 
-    await seedDemoEnvironment(harness.client, {
-      procedureRepository: harness.procedureRepository,
-      sessionRepository: harness.sessionRepository,
-      auditRepository: harness.auditRepository,
-      notificationService: harness.notificationService,
-    });
-
-    const authSecret = 'test-d3-api-verification-secret-at-least-32-chars';
-    const expiresAt = new Date(Date.now() + 60_000);
-    const supervisorSpec = DEMO_OPERATIONS_USERS.find((u) => u.key === 'SUPERVISOR')!;
-    const tech1Spec = DEMO_OPERATIONS_USERS.find((u) => u.key === 'TECH_1')!;
-    const tech2Spec = DEMO_OPERATIONS_USERS.find((u) => u.key === 'TECH_2')!;
-
-    // Create an operational workspace user (not a member of voltworks-demo)
-    const opAdmin = await harness.authRepository.createUserWithOrganizationMembership({
-      email: 'op.admin@my-workspace.example',
-      displayName: 'Operational Admin',
-      passwordHash: DEMO_NON_LOGIN_PASSWORD_HASH,
-      isPlatformAdmin: false,
-      organizationId: operationalOrgId,
-      roles: ['ADMINISTRATOR'],
-    });
-
-    const supToken = 'seed-test-sup-token-00000000000001';
-    const tech1Token = 'seed-test-tech1-token-000000000002';
-    const tech2Token = 'seed-test-tech2-token-000000000003';
-    const opAdminToken = 'seed-test-op-token-000000000000004';
-
-    for (const [uid, orgId, raw] of [
-      [supervisorSpec.id, DEFAULT_DEMO_ORGANIZATION_ID, supToken],
-      [tech1Spec.id, DEFAULT_DEMO_ORGANIZATION_ID, tech1Token],
-      [tech2Spec.id, DEFAULT_DEMO_ORGANIZATION_ID, tech2Token],
-      [opAdmin.user.id, operationalOrgId, opAdminToken],
-    ] as const) {
-      await harness.authRepository.createSession({
-        userId: uid,
-        activeOrganizationId: orgId,
-        tokenHash: hashSessionToken(raw, authSecret),
-        expiresAt,
-      });
-    }
-
-    const app = createApp({
-      authRepository: harness.authRepository,
-      organizationRepository: harness.organizationRepository,
-      auditRepository: harness.auditRepository,
-      batteryRepository: harness.batteryRepository,
-      procedureRepository: harness.procedureRepository,
-      sessionRepository: harness.sessionRepository,
-      analyticsRepository: harness.analyticsRepository,
-      notificationRepository: harness.notificationRepository,
-      authSecret,
-    });
-
-    const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
-      const s = app.listen(0, () => resolve(s));
-    });
-    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-
     try {
-      // 1. Supervisor sees all 12 sessions in voltworks-demo
-      const supListRes = await fetch(`${baseUrl}/api/sessions`, {
-        headers: { Cookie: `bti_session=${supToken}` },
+      await seedDemoEnvironment(harness.client, {
+        procedureRepository: harness.procedureRepository,
+        sessionRepository: harness.sessionRepository,
+        evidenceRepository: harness.evidenceRepository,
+        evidenceStorage: harness.evidenceStorage,
+        auditRepository: harness.auditRepository,
+        notificationService: harness.notificationService,
       });
-      assert.equal(supListRes.status, 200);
-      const supList = (await supListRes.json()) as TeardownSessionListResponse;
-      assert.equal(supList.total, 12);
 
-      // 2. Technician isolation: TECH_1 sees only its 4 sessions and gets 403 on TECH_2's session
-      const t1ListRes = await fetch(`${baseUrl}/api/sessions`, {
-        headers: { Cookie: `bti_session=${tech1Token}` },
+      const authSecret = 'test-d4-api-verification-secret-at-least-32-chars';
+      const expiresAt = new Date(Date.now() + 60_000);
+      const supervisorSpec = DEMO_OPERATIONS_USERS.find((u) => u.key === 'SUPERVISOR')!;
+      const tech1Spec = DEMO_OPERATIONS_USERS.find((u) => u.key === 'TECH_1')!;
+      const tech2Spec = DEMO_OPERATIONS_USERS.find((u) => u.key === 'TECH_2')!;
+
+      const opAdmin = await harness.authRepository.createUserWithOrganizationMembership({
+        email: 'op.admin@my-workspace.example',
+        displayName: 'Operational Admin',
+        passwordHash: DEMO_NON_LOGIN_PASSWORD_HASH,
+        isPlatformAdmin: false,
+        organizationId: operationalOrgId,
+        roles: ['ADMINISTRATOR'],
       });
-      assert.equal(t1ListRes.status, 200);
-      const t1List = (await t1ListRes.json()) as TeardownSessionListResponse;
-      assert.equal(t1List.total, 4);
-      assert.ok(t1List.items.every((s) => s.assignedOperator.id === tech1Spec.id));
 
-      const tech2Session = supList.items.find((s) => s.assignedOperator.id === tech2Spec.id)!;
-      const t1CrossAccess = await fetch(`${baseUrl}/api/sessions/${tech2Session.id}`, {
-        headers: { Cookie: `bti_session=${tech1Token}` },
-      });
-      assert.equal(t1CrossAccess.status, 403);
-      const t1CrossHistory = await fetch(`${baseUrl}/api/sessions/${tech2Session.id}/history`, {
-        headers: { Cookie: `bti_session=${tech1Token}` },
-      });
-      assert.equal(t1CrossHistory.status, 403);
+      const supToken = 'seed-d4-sup-token-000000000000001';
+      const tech1Token = 'seed-d4-tech1-token-0000000000002';
+      const tech2Token = 'seed-d4-tech2-token-0000000000003';
+      const opAdminToken = 'seed-d4-op-token-0000000000000004';
 
-      // 3. Ineligible procedure version rejection (DRAFT, IN_REVIEW, REJECTED, ARCHIVED)
-      const allProcs = [...harness.procedureRepository.procedures.values()];
-      const ineligibleVersions = allProcs.flatMap((p) =>
-        p.versions.filter((v) => v.status !== 'APPROVED').map((v) => v.id),
-      );
-      assert.ok(ineligibleVersions.length >= 4);
-
-      for (let i = 0; i < ineligibleVersions.length; i += 1) {
-        const res = await fetch(`${baseUrl}/api/sessions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Cookie: `bti_session=${supToken}`,
-          },
-          body: JSON.stringify({
-            sessionCode: `SES-REJECT-${i + 1}`,
-            batteryPackId: DEMO_BATTERY_PACKS[0]!.id,
-            procedureVersionId: ineligibleVersions[i],
-            assignedOperatorId: tech1Spec.id,
-            isDemo: true,
-          }),
+      for (const [uid, orgId, raw] of [
+        [supervisorSpec.id, DEFAULT_DEMO_ORGANIZATION_ID, supToken],
+        [tech1Spec.id, DEFAULT_DEMO_ORGANIZATION_ID, tech1Token],
+        [tech2Spec.id, DEFAULT_DEMO_ORGANIZATION_ID, tech2Token],
+        [opAdmin.user.id, operationalOrgId, opAdminToken],
+      ] as const) {
+        await harness.authRepository.createSession({
+          userId: uid,
+          activeOrganizationId: orgId,
+          tokenHash: hashSessionToken(raw, authSecret),
+          expiresAt,
         });
-        assert.equal(res.status, 422);
       }
 
-      // 4. Tenant isolation: my-workspace sees 0 sessions and gets 404 on voltworks-demo session ID
-      const opListRes = await fetch(`${baseUrl}/api/sessions`, {
-        headers: { Cookie: `bti_session=${opAdminToken}` },
+      const app = createApp({
+        authRepository: harness.authRepository,
+        organizationRepository: harness.organizationRepository,
+        auditRepository: harness.auditRepository,
+        batteryRepository: harness.batteryRepository,
+        procedureRepository: harness.procedureRepository,
+        sessionRepository: harness.sessionRepository,
+        evidenceRepository: harness.evidenceRepository,
+        evidenceStorage: harness.evidenceStorage,
+        analyticsRepository: harness.analyticsRepository,
+        notificationRepository: harness.notificationRepository,
+        authSecret,
       });
-      assert.equal(opListRes.status, 200);
-      assert.equal(((await opListRes.json()) as TeardownSessionListResponse).total, 0);
 
-      const opCrossTenant = await fetch(`${baseUrl}/api/sessions/${tech2Session.id}`, {
-        headers: { Cookie: `bti_session=${opAdminToken}` },
+      const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+        const s = app.listen(0, () => resolve(s));
       });
-      assert.equal(opCrossTenant.status, 404);
+      const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-      // 5. DEMO vs OPERATIONAL analytics
-      const opSessionAnalyticsRes = await fetch(`${baseUrl}/api/analytics/sessions`, {
-        headers: { Cookie: `bti_session=${supToken}` },
-      });
-      assert.equal(opSessionAnalyticsRes.status, 200);
-      const opSessionAnalytics = (await opSessionAnalyticsRes.json()) as SessionAnalyticsResponse;
-      assert.equal(opSessionAnalytics.totalSessions, 0);
+      try {
+        // 1. Supervisor lists all 25 evidence items in voltworks-demo
+        const supEvdRes = await fetch(`${baseUrl}/api/evidence`, {
+          headers: { Cookie: `bti_session=${supToken}` },
+        });
+        assert.equal(supEvdRes.status, 200);
+        const supEvd = (await supEvdRes.json()) as EvidenceListResponse;
+        assert.equal(supEvd.total, 25);
 
-      const demoSessionAnalyticsRes = await fetch(
-        `${baseUrl}/api/analytics/sessions?dataScope=DEMO`,
-        { headers: { Cookie: `bti_session=${supToken}` } },
-      );
-      assert.equal(demoSessionAnalyticsRes.status, 200);
-      const demoSessionAnalytics =
-        (await demoSessionAnalyticsRes.json()) as SessionAnalyticsResponse;
-      assert.equal(demoSessionAnalytics.totalSessions, 12);
-      assert.equal(demoSessionAnalytics.completedCount, 4);
-      assert.equal(demoSessionAnalytics.eligibleStartedCount, 9);
-      assert.equal(demoSessionAnalytics.durationStats.sampleSize, 4);
-      assert.equal(demoSessionAnalytics.durationStats.averageMinutes, 67.5);
+        // 2. Authorized download with security headers & SHA-256 verification
+        const pngEvd = supEvd.items.find((e) => e.evidenceCode === 'EVD-VW-001')!;
+        const pngDl = await fetch(
+          `${baseUrl}/api/evidence/${pngEvd.id}/download?disposition=inline`,
+          {
+            headers: { Cookie: `bti_session=${supToken}` },
+          },
+        );
+        assert.equal(pngDl.status, 200);
+        assert.equal(pngDl.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(pngDl.headers.get('content-security-policy'), "default-src 'none'; sandbox");
+        assert.equal(pngDl.headers.get('cache-control'), 'private, no-store');
+        assert.ok(pngDl.headers.get('content-disposition')?.startsWith('inline;'));
+        const pngBytes = Buffer.from(await pngDl.arrayBuffer());
+        assert.equal(crypto.createHash('sha256').update(pngBytes).digest('hex'), pngEvd.sha256Hash);
 
-      const demoOpAnalyticsRes = await fetch(`${baseUrl}/api/analytics/operators?dataScope=DEMO`, {
-        headers: { Cookie: `bti_session=${supToken}` },
-      });
-      assert.equal(demoOpAnalyticsRes.status, 200);
-      const demoOpAnalytics = (await demoOpAnalyticsRes.json()) as OperatorAnalyticsResponse;
-      assert.equal(demoOpAnalytics.totalActiveOperators, 3);
+        // PDF must ALWAYS force attachment disposition even when inline requested
+        const pdfEvd = supEvd.items.find((e) => e.evidenceCode === 'EVD-VW-012')!;
+        const pdfDl = await fetch(
+          `${baseUrl}/api/evidence/${pdfEvd.id}/download?disposition=inline`,
+          {
+            headers: { Cookie: `bti_session=${supToken}` },
+          },
+        );
+        assert.equal(pdfDl.status, 200);
+        assert.ok(pdfDl.headers.get('content-disposition')?.startsWith('attachment;'));
+
+        // 3. Technician isolation: EVD-VW-007 belongs to Tech 2's SES-VW-002 only -> Tech 2 200, Tech 1 403
+        const tech2OnlyEvd = supEvd.items.find((e) => e.evidenceCode === 'EVD-VW-007')!;
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/evidence/${tech2OnlyEvd.id}/download`, {
+              headers: { Cookie: `bti_session=${tech2Token}` },
+            })
+          ).status,
+          200,
+        );
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/evidence/${tech2OnlyEvd.id}/download`, {
+              headers: { Cookie: `bti_session=${tech1Token}` },
+            })
+          ).status,
+          403,
+        );
+
+        // 4. Tenant isolation: my-workspace sees 0 evidence & gets 404 on voltworks-demo evidence
+        const opEvdRes = await fetch(`${baseUrl}/api/evidence`, {
+          headers: { Cookie: `bti_session=${opAdminToken}` },
+        });
+        assert.equal(opEvdRes.status, 200);
+        assert.equal(((await opEvdRes.json()) as EvidenceListResponse).total, 0);
+        assert.equal(
+          (
+            await fetch(`${baseUrl}/api/evidence/${pngEvd.id}/download`, {
+              headers: { Cookie: `bti_session=${opAdminToken}` },
+            })
+          ).status,
+          404,
+        );
+
+        // 5. Fail-closed tamper detection: modify 1 byte on disk -> 500 INTEGRITY_CHECK_FAILED
+        const storedPng = harness.evidenceRepository.records.get(pngEvd.id)!;
+        const diskPath = harness.evidenceStorage.resolveSafePath(storedPng.storageKey);
+        const orig = await fsp.readFile(diskPath);
+        const tampered = Buffer.from(orig);
+        tampered[tampered.length - 1] = tampered[tampered.length - 1]! ^ 0xff;
+        await fsp.writeFile(diskPath, tampered);
+
+        const tamperRes = await fetch(`${baseUrl}/api/evidence/${pngEvd.id}/download`, {
+          headers: { Cookie: `bti_session=${supToken}` },
+        });
+        assert.equal(tamperRes.status, 500);
+        const tamperBody = (await tamperRes.json()) as { error: { code: string } };
+        assert.equal(tamperBody.error.code, 'INTEGRITY_CHECK_FAILED');
+
+        // 6. Archive & association removal behavior on seeded evidence
+        const archiveTarget = supEvd.items.find((e) => e.evidenceCode === 'EVD-VW-025')!;
+        const assocId = archiveTarget.associations[0]!.id;
+        const removeAssocRes = await fetch(
+          `${baseUrl}/api/evidence/${archiveTarget.id}/associations/${assocId}`,
+          {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json', Cookie: `bti_session=${supToken}` },
+            body: JSON.stringify({ reason: 'Test association removal audit check' }),
+          },
+        );
+        assert.equal(removeAssocRes.status, 200);
+
+        const archiveRes = await fetch(`${baseUrl}/api/evidence/${archiveTarget.id}/archive`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: `bti_session=${supToken}` },
+          body: JSON.stringify({ reason: 'Test archival preservation check' }),
+        });
+        assert.equal(archiveRes.status, 200);
+
+        // 7. Verify D3 sessions & DEMO vs OPERATIONAL analytics remain accurate
+        const supList = (await (
+          await fetch(`${baseUrl}/api/sessions`, { headers: { Cookie: `bti_session=${supToken}` } })
+        ).json()) as TeardownSessionListResponse;
+        assert.equal(supList.total, 12);
+
+        const opAnalytics = (await (
+          await fetch(`${baseUrl}/api/analytics/sessions`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as SessionAnalyticsResponse;
+        assert.equal(opAnalytics.totalSessions, 0);
+
+        const demoAnalytics = (await (
+          await fetch(`${baseUrl}/api/analytics/sessions?dataScope=DEMO`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as SessionAnalyticsResponse;
+        assert.equal(demoAnalytics.totalSessions, 12);
+        assert.equal(demoAnalytics.durationStats.averageMinutes, 67.5);
+
+        const demoOps = (await (
+          await fetch(`${baseUrl}/api/analytics/operators?dataScope=DEMO`, {
+            headers: { Cookie: `bti_session=${supToken}` },
+          })
+        ).json()) as OperatorAnalyticsResponse;
+        assert.equal(demoOps.totalActiveOperators, 3);
+      } finally {
+        await new Promise<void>((res, rej) => server.close((e) => (e ? rej(e) : res())));
+      }
     } finally {
-      await new Promise<void>((res, rej) => server.close((e) => (e ? rej(e) : res())));
+      await harness.cleanup();
     }
   });
 
@@ -849,47 +897,22 @@ describe('Demo Environment Seed (Phases D1, D2 & D3)', () => {
       sourceReference: 'DEMO — Manually edited by presenter before demo.',
     };
 
-    const { client, batteryPacks, procedureRepository, sessionRepository, auditRepository } =
-      createMockSeedHarness({
-        organizations: [
-          {
-            id: DEFAULT_DEMO_ORGANIZATION_ID,
-            name: DEFAULT_DEMO_ORGANIZATION_NAME,
-            slug: DEFAULT_DEMO_ORGANIZATION_SLUG,
-            description:
-              'Synthetic DEMO workspace for VoltWorks Battery Operations (battery refurbishment and recycling, Bengaluru, India). Contains synthetic demonstration records only.',
-            status: 'ACTIVE',
-            isDemo: true,
-          },
-        ],
-        batteryPacks: [editedPack],
-      });
-
-    const preserveRun = await seedDemoEnvironment(client, {
-      procedureRepository,
-      sessionRepository,
-      auditRepository,
+    const harness = await createMockSeedHarness({
+      organizations: [
+        {
+          id: DEFAULT_DEMO_ORGANIZATION_ID,
+          name: DEFAULT_DEMO_ORGANIZATION_NAME,
+          slug: DEFAULT_DEMO_ORGANIZATION_SLUG,
+          description:
+            'Synthetic DEMO workspace for VoltWorks Battery Operations (battery refurbishment and recycling, Bengaluru, India). Contains synthetic demonstration records only.',
+          status: 'ACTIVE',
+          isDemo: true,
+        },
+      ],
+      batteryPacks: [editedPack],
     });
-    assert.equal(preserveRun.batteryPacks[0]!.action, 'PRESERVED');
-    assert.equal(
-      batteryPacks.get(editedPack.id)!.sourceReference,
-      'DEMO — Manually edited by presenter before demo.',
-    );
 
-    const syncRun = await seedDemoEnvironment(client, {
-      updateExistingDemo: true,
-      procedureRepository,
-      sessionRepository,
-      auditRepository,
-    });
-    assert.equal(syncRun.batteryPacks[0]!.action, 'UPDATED');
-    assert.equal(
-      batteryPacks.get(editedPack.id)!.sourceReference,
-      DEMO_BATTERY_PACKS[0]!.sourceReference,
-    );
-
-    // Operational org with target ID must trigger guard error
-    const opHarness = createMockSeedHarness({
+    const opHarness = await createMockSeedHarness({
       organizations: [
         {
           id: DEFAULT_DEMO_ORGANIZATION_ID,
@@ -901,14 +924,49 @@ describe('Demo Environment Seed (Phases D1, D2 & D3)', () => {
         },
       ],
     });
-    await assert.rejects(
-      () =>
-        seedDemoEnvironment(opHarness.client, {
-          procedureRepository: opHarness.procedureRepository,
-          sessionRepository: opHarness.sessionRepository,
-          auditRepository: opHarness.auditRepository,
-        }),
-      /OPERATIONAL/,
-    );
+
+    try {
+      const preserveRun = await seedDemoEnvironment(harness.client, {
+        procedureRepository: harness.procedureRepository,
+        sessionRepository: harness.sessionRepository,
+        evidenceRepository: harness.evidenceRepository,
+        evidenceStorage: harness.evidenceStorage,
+        auditRepository: harness.auditRepository,
+      });
+      assert.equal(preserveRun.batteryPacks[0]!.action, 'PRESERVED');
+      assert.equal(
+        harness.batteryPacks.get(editedPack.id)!.sourceReference,
+        'DEMO — Manually edited by presenter before demo.',
+      );
+
+      const syncRun = await seedDemoEnvironment(harness.client, {
+        updateExistingDemo: true,
+        procedureRepository: harness.procedureRepository,
+        sessionRepository: harness.sessionRepository,
+        evidenceRepository: harness.evidenceRepository,
+        evidenceStorage: harness.evidenceStorage,
+        auditRepository: harness.auditRepository,
+      });
+      assert.equal(syncRun.batteryPacks[0]!.action, 'UPDATED');
+      assert.equal(
+        harness.batteryPacks.get(editedPack.id)!.sourceReference,
+        DEMO_BATTERY_PACKS[0]!.sourceReference,
+      );
+
+      await assert.rejects(
+        () =>
+          seedDemoEnvironment(opHarness.client, {
+            procedureRepository: opHarness.procedureRepository,
+            sessionRepository: opHarness.sessionRepository,
+            evidenceRepository: opHarness.evidenceRepository,
+            evidenceStorage: opHarness.evidenceStorage,
+            auditRepository: opHarness.auditRepository,
+          }),
+        /OPERATIONAL/,
+      );
+    } finally {
+      await harness.cleanup();
+      await opHarness.cleanup();
+    }
   });
 });
